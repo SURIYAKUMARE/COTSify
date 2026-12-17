@@ -48,7 +48,7 @@
       }
     },
     {
-      "label": "🚀 Start Full Stack",
+      "label": "Start Full Stack",
       "dependsOn": ["start-frontend", "start-backend"],
       "dependsOrder": "parallel",
       "group": {

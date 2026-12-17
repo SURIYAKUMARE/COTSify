@@ -1,12 +1,13 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+
+from app.api.routes import admin, analyze, auth, catalog, chat, compare, projects, search, stores
 from app.core.config import settings
-from app.api.routes import analyze, stores, compare, projects, auth, catalog, chat, search
 
 app = FastAPI(
     title="COTsify API",
     description="Intelligent component sourcing assistant for technical projects",
-    version="1.0.0",
+    version="2.0.0",
 )
 
 app.add_middleware(
@@ -14,7 +15,6 @@ app.add_middleware(
     allow_origins=settings.ALLOWED_ORIGINS + [
         "https://cot-sify.vercel.app",
         "https://cotsify.vercel.app",
-        "https://*.vercel.app",
     ],
     allow_credentials=True,
     allow_methods=["*"],
@@ -29,11 +29,12 @@ app.include_router(projects.router, prefix="/api/projects", tags=["projects"])
 app.include_router(catalog.router, prefix="/api/catalog", tags=["catalog"])
 app.include_router(chat.router, prefix="/api/chat", tags=["chat"])
 app.include_router(search.router, prefix="/api/search", tags=["search"])
+app.include_router(admin.router, prefix="/api/admin", tags=["admin"])
 
 
 @app.get("/")
 async def root():
-    return {"message": "COTsify API is running", "version": "1.0.0"}
+    return {"message": "COTsify API is running", "version": "2.0.0"}
 
 
 @app.get("/health")

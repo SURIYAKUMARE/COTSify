@@ -1,4 +1,5 @@
 "use client";
+import * as L from "lucide-react";
 import { useEffect, useState, useRef } from "react";
 import Link from "next/link";
 import { useAuth } from "@/lib/auth-context";
@@ -82,66 +83,66 @@ function getAllBadges(projects: SavedProject[], totalHW: number, totalSW: number
     hasHome && "Home", hasSecurity && "Security", hasEnv && "Env",
   ].filter(Boolean)).size;
 
-  const b = (icon: string, label: string, desc: string, earned: boolean, color: string, xpR: number, rarity: "Common"|"Rare"|"Epic"|"Legendary") =>
+  const b = (icon: React.ReactNode, label: string, desc: string, earned: boolean, color: string, xpR: number, rarity: "Common"|"Rare"|"Epic"|"Legendary") =>
     ({ icon, label, desc, earned, color, xpReward: xpR, rarity });
 
   return [
-    // ── 🟢 Common — First Steps ────────────────────────────────────────
-    b("🚀","First Step",       "Save your first project",            projects.length >= 1,   "from-cyan-500 to-blue-600",      50,  "Common"),
-    b("🔍","Researcher",       "Analyze 3 different projects",       projects.length >= 3,   "from-gray-500 to-slate-600",     30,  "Common"),
-    b("📝","Note Taker",       "Add notes to a project",             withNotes >= 1,         "from-green-500 to-teal-600",     30,  "Common"),
-    b("🔖","Bookworm",         "Bookmark 5 components",              totalBM >= 5,           "from-amber-500 to-orange-600",   40,  "Common"),
-    b("📋","Planner",          "Have 3 planned projects",            projects.filter(p => (p.status||"planning")==="planning").length >= 3, "from-slate-500 to-gray-600", 30, "Common"),
-    b("💡","Curious Mind",     "Analyze 5 projects",                 projects.length >= 5,   "from-yellow-400 to-amber-500",   50,  "Common"),
-    b("⚡","Power Builder",    "Save 5 projects",                    projects.length >= 5,   "from-yellow-500 to-amber-600",   100, "Common"),
-    b("✅","First Win",        "Complete your first project",        completed >= 1,         "from-green-500 to-emerald-600",  75,  "Common"),
-    b("🧪","Experimenter",     "Track 10 hardware components",       totalHW >= 10,          "from-orange-400 to-red-500",     60,  "Common"),
-    b("💾","Code Lover",       "Track 5 software tools",             totalSW >= 5,           "from-violet-400 to-purple-500",  40,  "Common"),
-    b("📡","Wireless Wonder",  "Build a Bluetooth/WiFi project",     hasBluetooth,           "from-sky-400 to-blue-500",       60,  "Common"),
-    b("🖥️","Display Wizard",   "Build a display project",            hasDisplay,             "from-purple-400 to-violet-500",  60,  "Common"),
+    // ── Common — First Steps ────────────────────────────────────────
+    b(<L.Rocket className="w-5 h-5 text-cyan-400" />,"First Step",       "Save your first project",            projects.length >= 1,   "from-cyan-500 to-blue-600",      50,  "Common"),
+    b(<L.Search className="w-5 h-5 text-cyan-400" />,"Researcher",       "Analyze 3 different projects",       projects.length >= 3,   "from-gray-500 to-slate-600",     30,  "Common"),
+    b(<L.FileText className="w-5 h-5 text-cyan-400" />,"Note Taker",       "Add notes to a project",             withNotes >= 1,         "from-green-500 to-teal-600",     30,  "Common"),
+    b(<L.Bookmark className="w-5 h-5 text-cyan-400" />,"Bookworm",         "Bookmark 5 components",              totalBM >= 5,           "from-amber-500 to-orange-600",   40,  "Common"),
+    b(<L.ClipboardList className="w-5 h-5 text-cyan-400" />,"Planner",          "Have 3 planned projects",            projects.filter(p => (p.status||"planning")==="planning").length >= 3, "from-slate-500 to-gray-600", 30, "Common"),
+    b(<L.Lightbulb className="w-5 h-5 text-cyan-400" />,"Curious Mind",     "Analyze 5 projects",                 projects.length >= 5,   "from-yellow-400 to-amber-500",   50,  "Common"),
+    b(<L.Zap className="w-5 h-5 text-cyan-400" />,"Power Builder",    "Save 5 projects",                    projects.length >= 5,   "from-yellow-500 to-amber-600",   100, "Common"),
+    b(<L.CheckCircle2 className="w-5 h-5 text-emerald-400" />,"First Win",        "Complete your first project",        completed >= 1,         "from-green-500 to-emerald-600",  75,  "Common"),
+    b(<L.FlaskConical className="w-5 h-5 text-cyan-400" />,"Experimenter",     "Track 10 hardware components",       totalHW >= 10,          "from-orange-400 to-red-500",     60,  "Common"),
+    b(<L.Code2 className="w-5 h-5 text-cyan-400" />,"Code Lover",       "Track 5 software tools",             totalSW >= 5,           "from-violet-400 to-purple-500",  40,  "Common"),
+    b(<L.Radio className="w-5 h-5 text-cyan-400" />,"Wireless Wonder",  "Build a Bluetooth/WiFi project",     hasBluetooth,           "from-sky-400 to-blue-500",       60,  "Common"),
+    b(<L.Monitor className="w-5 h-5 text-cyan-400" />,"Display Wizard",   "Build a display project",            hasDisplay,             "from-purple-400 to-violet-500",  60,  "Common"),
 
-    // ── 🔵 Rare — Builder ─────────────────────────────────────────────
-    b("🏗️","Architect",        "Save 10 projects",                   projects.length >= 10,  "from-purple-500 to-pink-600",    200, "Rare"),
-    b("🎯","On Target",        "Complete 3 projects",                completed >= 3,         "from-teal-500 to-cyan-600",      150, "Rare"),
-    b("⚙️","Hardware Guru",    "Track 50 hardware components",       totalHW >= 50,          "from-red-500 to-pink-600",       150, "Rare"),
-    b("💾","Coder",            "Track 20 software tools",            totalSW >= 20,          "from-violet-500 to-purple-600",  80,  "Rare"),
-    b("🔖","Collector",        "Bookmark 20 components",             totalBM >= 20,          "from-amber-500 to-yellow-600",   80,  "Rare"),
-    b("📝","Journalist",       "Add notes to 5 projects",            withNotes >= 5,         "from-green-400 to-emerald-600",  80,  "Rare"),
-    b("📡","IoT Engineer",     "Build an IoT project",               hasIoT,                 "from-teal-500 to-cyan-600",      100, "Rare"),
-    b("🤖","Robotics Dev",     "Build a robotics project",           hasRobot,               "from-blue-500 to-indigo-600",    100, "Rare"),
-    b("🧠","AI Builder",       "Build an AI/ML project",             hasAI,                  "from-violet-500 to-purple-600",  120, "Rare"),
-    b("🏠","Home Automator",   "Build a home automation project",    hasHome,                "from-green-500 to-emerald-600",  100, "Rare"),
-    b("🔒","Security Expert",  "Build a security project",           hasSecurity,            "from-red-500 to-rose-600",       100, "Rare"),
-    b("🌿","Eco Engineer",     "Build an environmental project",     hasEnv,                 "from-green-400 to-teal-600",     100, "Rare"),
-    b("🎵","Audio Hacker",     "Build an audio project",             hasAudio,               "from-pink-400 to-rose-500",      100, "Rare"),
-    b("🗺️","Navigator",        "Build a GPS/tracking project",       hasGPS,                 "from-blue-400 to-sky-500",       100, "Rare"),
-    b("⚡","Speed Builder",    "Have 3 projects in progress",        inProgress >= 3,        "from-yellow-400 to-orange-500",  150, "Rare"),
-    b("🔥","On Fire",          "3+ day study streak",                streak >= 3,            "from-orange-500 to-red-600",     200, "Rare"),
+    // ── Rare — Builder ─────────────────────────────────────────────
+    b(<L.Building2 className="w-5 h-5 text-blue-400" />,"Architect",        "Save 10 projects",                   projects.length >= 10,  "from-purple-500 to-pink-600",    200, "Rare"),
+    b(<L.Target className="w-5 h-5 text-blue-400" />,"On Target",        "Complete 3 projects",                completed >= 3,         "from-teal-500 to-cyan-600",      150, "Rare"),
+    b(<L.Settings className="w-5 h-5 text-blue-400" />,"Hardware Guru",    "Track 50 hardware components",       totalHW >= 50,          "from-red-500 to-pink-600",       150, "Rare"),
+    b(<L.Terminal className="w-5 h-5 text-blue-400" />,"Coder",            "Track 20 software tools",            totalSW >= 20,          "from-violet-500 to-purple-600",  80,  "Rare"),
+    b(<L.BookMarked className="w-5 h-5 text-blue-400" />,"Collector",        "Bookmark 20 components",             totalBM >= 20,          "from-amber-500 to-yellow-600",   80,  "Rare"),
+    b(<L.PenLine className="w-5 h-5 text-blue-400" />,"Journalist",       "Add notes to 5 projects",            withNotes >= 5,         "from-green-400 to-emerald-600",  80,  "Rare"),
+    b(<L.Wifi className="w-5 h-5 text-blue-400" />,"IoT Engineer",     "Build an IoT project",               hasIoT,                 "from-teal-500 to-cyan-600",      100, "Rare"),
+    b(<L.Bot className="w-5 h-5 text-blue-400" />,"Robotics Dev",     "Build a robotics project",           hasRobot,               "from-blue-500 to-indigo-600",    100, "Rare"),
+    b(<L.Brain className="w-5 h-5 text-blue-400" />,"AI Builder",       "Build an AI/ML project",             hasAI,                  "from-violet-500 to-purple-600",  120, "Rare"),
+    b(<L.Home className="w-5 h-5 text-blue-400" />,"Home Automator",   "Build a home automation project",    hasHome,                "from-green-500 to-emerald-600",  100, "Rare"),
+    b(<L.ShieldCheck className="w-5 h-5 text-blue-400" />,"Security Expert",  "Build a security project",           hasSecurity,            "from-red-500 to-rose-600",       100, "Rare"),
+    b(<L.Leaf className="w-5 h-5 text-blue-400" />,"Eco Engineer",     "Build an environmental project",     hasEnv,                 "from-green-400 to-teal-600",     100, "Rare"),
+    b(<L.Music className="w-5 h-5 text-blue-400" />,"Audio Hacker",     "Build an audio project",             hasAudio,               "from-pink-400 to-rose-500",      100, "Rare"),
+    b(<L.Compass className="w-5 h-5 text-blue-400" />,"Navigator",        "Build a GPS/tracking project",       hasGPS,                 "from-blue-400 to-sky-500",       100, "Rare"),
+    b(<L.Gauge className="w-5 h-5 text-blue-400" />,"Speed Builder",    "Have 3 projects in progress",        inProgress >= 3,        "from-yellow-400 to-orange-500",  150, "Rare"),
+    b(<L.Flame className="w-5 h-5 text-blue-400" />,"On Fire",          "3+ day study streak",                streak >= 3,            "from-orange-500 to-red-600",     200, "Rare"),
     b("⭐","XP Hunter",        "Earn 500 XP",                        xp >= 500,              "from-yellow-500 to-amber-600",   0,   "Rare"),
-    b("🌍","Multi-Domain",     "Work in 3+ categories",              categories >= 3,        "from-teal-500 to-blue-600",      200, "Rare"),
+    b(<L.Globe className="w-5 h-5 text-blue-400" />,"Multi-Domain",     "Work in 3+ categories",              categories >= 3,        "from-teal-500 to-blue-600",      200, "Rare"),
 
-    // ── 🟣 Epic — Advanced ────────────────────────────────────────────
-    b("🌟","Prolific",         "Save 20 projects",                   projects.length >= 20,  "from-rose-500 to-red-600",       400, "Epic"),
-    b("🏆","Champion",         "Complete 10 projects",               completed >= 10,        "from-yellow-400 to-amber-500",   300, "Epic"),
-    b("🛠️","Hardware Master",  "Track 100+ components",              totalHW >= 100,         "from-pink-500 to-rose-600",      300, "Epic"),
-    b("❤️","Health Tech",      "Build a health monitoring project",  hasHealth,              "from-pink-500 to-rose-600",      120, "Epic"),
-    b("🚗","Auto Pioneer",     "Build an autonomous vehicle",        hasVehicle,             "from-blue-400 to-cyan-600",      150, "Epic"),
-    b("☀️","Solar Pioneer",    "Build a solar/energy project",       hasSolar,               "from-yellow-400 to-orange-500",  150, "Epic"),
-    b("🌈","All-Rounder",      "Build in 5 different categories",    categories >= 5,        "from-pink-500 to-violet-600",    300, "Epic"),
-    b("🔥","Blazing Streak",   "7+ day streak",                      streak >= 7,            "from-red-500 to-orange-600",     400, "Epic"),
-    b("💎","XP Legend",        "Earn 1000 XP",                       xp >= 1000,             "from-cyan-400 to-violet-600",    0,   "Epic"),
-    b("🎓","Scholar",          "Complete all skill areas",           [hasIoT,hasRobot,hasAI,hasHome,hasSecurity].filter(Boolean).length >= 4, "from-purple-500 to-indigo-600", 300, "Epic"),
-    b("📚","Encyclopedia",     "Track 200+ components total",        (totalHW + totalSW) >= 200, "from-indigo-500 to-blue-600", 400, "Epic"),
+    // ── Epic — Advanced ────────────────────────────────────────────
+    b(<L.Sparkles className="w-5 h-5 text-purple-400" />,"Prolific",         "Save 20 projects",                   projects.length >= 20,  "from-rose-500 to-red-600",       400, "Epic"),
+    b(<L.Trophy className="w-5 h-5 text-purple-400" />,"Champion",         "Complete 10 projects",               completed >= 10,        "from-yellow-400 to-amber-500",   300, "Epic"),
+    b(<L.Wrench className="w-5 h-5 text-purple-400" />,"Hardware Master",  "Track 100+ components",              totalHW >= 100,         "from-pink-500 to-rose-600",      300, "Epic"),
+    b(<L.HeartPulse className="w-5 h-5 text-purple-400" />,"Health Tech",      "Build a health monitoring project",  hasHealth,              "from-pink-500 to-rose-600",      120, "Epic"),
+    b(<L.Car className="w-5 h-5 text-purple-400" />,"Auto Pioneer",     "Build an autonomous vehicle",        hasVehicle,             "from-blue-400 to-cyan-600",      150, "Epic"),
+    b(<L.Sun className="w-5 h-5 text-purple-400" />,"Solar Pioneer",    "Build a solar/energy project",       hasSolar,               "from-yellow-400 to-orange-500",  150, "Epic"),
+    b(<L.Layers className="w-5 h-5 text-purple-400" />,"All-Rounder",      "Build in 5 different categories",    categories >= 5,        "from-pink-500 to-violet-600",    300, "Epic"),
+    b(<L.Flame className="w-5 h-5 text-orange-400" />,"Blazing Streak",   "7+ day streak",                      streak >= 7,            "from-red-500 to-orange-600",     400, "Epic"),
+    b(<L.Gem className="w-5 h-5 text-purple-400" />,"XP Legend",        "Earn 1000 XP",                       xp >= 1000,             "from-cyan-400 to-violet-600",    0,   "Epic"),
+    b(<L.GraduationCap className="w-5 h-5 text-purple-400" />,"Scholar",          "Complete all skill areas",           [hasIoT,hasRobot,hasAI,hasHome,hasSecurity].filter(Boolean).length >= 4, "from-purple-500 to-indigo-600", 300, "Epic"),
+    b(<L.BookOpen className="w-5 h-5 text-purple-400" />,"Encyclopedia",     "Track 200+ components total",        (totalHW + totalSW) >= 200, "from-indigo-500 to-blue-600", 400, "Epic"),
 
-    // ── 🟡 Legendary — Mastery ────────────────────────────────────────
-    b("👑","Hall of Fame",     "Complete 25 projects",               completed >= 25,        "from-yellow-500 to-orange-500",  750, "Legendary"),
-    b("💎","Legend Builder",   "Save 50 projects",                   projects.length >= 50,  "from-cyan-400 to-violet-600",   1000, "Legendary"),
-    b("🌠","Grandmaster",      "Reach level 8 (3000 XP)",            xp >= 3000,             "from-amber-400 to-yellow-500",  500, "Legendary"),
-    b("🔱","COTsify Master",   "Earn 30+ badges",                    earnedCount(projects, totalHW, totalSW, totalBM, xp, streak) >= 30, "from-red-500 to-violet-600", 1000, "Legendary"),
-    b("🚀","Universe Builder", "100+ hardware across all projects",  totalHW >= 100,         "from-violet-500 to-blue-600",   800, "Legendary"),
-    b("🌍","Global Maker",     "Share your profile 3 times",         false,                  "from-blue-500 to-teal-600",     300, "Legendary"),
-    b("⚗️","Mad Scientist",    "Build projects in all 6 categories", categories >= 6,        "from-green-400 to-violet-600",  500, "Legendary"),
-    b("🎆","Grand Finale",     "Complete 50 projects",               completed >= 50,        "from-yellow-400 to-red-600",   2000, "Legendary"),
+    // ── Legendary — Mastery ────────────────────────────────────────
+    b(<L.Crown className="w-5 h-5 text-amber-400" />,"Hall of Fame",     "Complete 25 projects",               completed >= 25,        "from-yellow-500 to-orange-500",  750, "Legendary"),
+    b(<L.Award className="w-5 h-5 text-amber-400" />,"Legend Builder",   "Save 50 projects",                   projects.length >= 50,  "from-cyan-400 to-violet-600",   1000, "Legendary"),
+    b(<L.Star className="w-5 h-5 text-amber-400" />,"Grandmaster",      "Reach level 8 (3000 XP)",            xp >= 3000,             "from-amber-400 to-yellow-500",  500, "Legendary"),
+    b(<L.Medal className="w-5 h-5 text-amber-400" />,"COTsify Master",   "Earn 30+ badges",                    earnedCount(projects, totalHW, totalSW, totalBM, xp, streak) >= 30, "from-red-500 to-violet-600", 1000, "Legendary"),
+    b(<L.Rocket className="w-5 h-5 text-amber-400" />,"Universe Builder", "100+ hardware across all projects",  totalHW >= 100,         "from-violet-500 to-blue-600",   800, "Legendary"),
+    b(<L.Globe2 className="w-5 h-5 text-amber-400" />,"Global Maker",     "Share your profile 3 times",         false,                  "from-blue-500 to-teal-600",     300, "Legendary"),
+    b(<L.Atom className="w-5 h-5 text-amber-400" />,"Mad Scientist",    "Build projects in all 6 categories", categories >= 6,        "from-green-400 to-violet-600",  500, "Legendary"),
+    b(<L.Sparkle className="w-5 h-5 text-amber-400" />,"Grand Finale",     "Complete 50 projects",               completed >= 50,        "from-yellow-400 to-red-600",   2000, "Legendary"),
   ];
 }
 
@@ -321,12 +322,13 @@ function ProfileContent() {
   };
 
   const handleShare = () => {
-    const text = [`👤 ${displayName} on COTsify`, `⚡ Level ${xpInfo.level} ${xpInfo.title} | ${xp} XP`, `📊 ${projects.length} projects | ${totalHW} hardware components`, `🏆 ${earnedBadges}/${allBadges.length} badges earned`, `🔗 https://cotsify.vercel.app`].join("\n");
+    const shareOrigin = typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
+    const text = [`${displayName} on COTsify`, `Level ${xpInfo.level} ${xpInfo.title} | ${xp} XP`, `${projects.length} projects | ${totalHW} hardware components`, `${earnedBadges}/${allBadges.length} badges earned`, shareOrigin].join("\n");
     navigator.clipboard.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); });
   };
 
   const handleExport = () => {
-    const lines = [`# COTsify Profile — ${displayName}`, `Level: ${xpInfo.title} (${xp} XP) | Projects: ${projects.length} | Badges: ${earnedBadges}/${allBadges.length}`, "", "## Earned Badges", ...allBadges.filter(b => b.earned).map(b => `- ${b.icon} ${b.label}: ${b.desc}`), "", "## Projects", ...projects.map(p => `- ${p.project_title} [${p.status || "planning"}]`)];
+    const lines = [`# COTsify Profile — ${displayName}`, `Level: ${xpInfo.title} (${xp} XP) | Projects: ${projects.length} | Badges: ${earnedBadges}/${allBadges.length}`, "", "## Earned Badges", ...allBadges.filter(b => b.earned).map(b => `- [${b.rarity}] ${b.label}: ${b.desc}`), "", "## Projects", ...projects.map(p => `- ${p.project_title} [${p.status || "planning"}]`)];
     const blob = new Blob([lines.join("\n")], { type: "text/plain" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a"); a.href = url; a.download = "COTsify_Profile.txt"; a.click();
@@ -382,7 +384,7 @@ function ProfileContent() {
               </span>
             )}
             <span className="text-xs text-gray-500 bg-gray-800/60 border border-gray-700 px-3 py-1.5 rounded-full">
-              {user?.provider === "supabase" ? "🔐 Supabase Auth" : "👤 Guest"}
+              {user?.provider === "local" ? "Signed In" : "Guest"}
             </span>
           </div>
 
@@ -577,10 +579,10 @@ function ProfileContent() {
               <Lightbulb className="w-4 h-4 text-amber-400" /> Recommended Next
             </h3>
             {[
-              { title: "Smart Irrigation System", reason: "Great IoT starter", icon: "🌱", diff: "Beginner" },
-              { title: "Line Following Robot", reason: "Learn robotics basics", icon: "🤖", diff: "Beginner" },
-              { title: "Face Recognition Attendance", reason: "Explore AI/ML", icon: "🧠", diff: "Advanced" },
-              { title: "Home Automation ESP32", reason: "Level up IoT skills", icon: "🏠", diff: "Intermediate" },
+              { title: "Smart Irrigation System", reason: "Great IoT starter", icon: <L.Sprout className="w-5 h-5 text-emerald-400" />, diff: "Beginner" },
+              { title: "Line Following Robot", reason: "Learn robotics basics", icon: <L.Bot className="w-5 h-5 text-purple-400" />, diff: "Beginner" },
+              { title: "Face Recognition Attendance", reason: "Explore AI/ML", icon: <L.Brain className="w-5 h-5 text-orange-400" />, diff: "Advanced" },
+              { title: "Home Automation ESP32", reason: "Level up IoT skills", icon: <L.Home className="w-5 h-5 text-cyan-400" />, diff: "Intermediate" },
             ]
               .filter(r => !projects.some(p => p.project_title.toLowerCase().includes(r.title.toLowerCase().split(" ")[0])))
               .slice(0, 3)
@@ -616,7 +618,7 @@ function ProfileContent() {
                 <div className="flex justify-between text-xs mb-1">
                   <span className="text-gray-300">{g.label}</span>
                   <span className={`font-bold ${g.current >= g.target ? "text-green-400" : "text-gray-500"}`}>
-                    {g.current >= g.target ? "✓ Done" : `${g.current}/${g.target}`}
+                    {g.current >= g.target ? "Done" : `${g.current}/${g.target}`}
                   </span>
                 </div>
                 <div className="h-2 bg-gray-800 rounded-full overflow-hidden">
@@ -674,10 +676,10 @@ function ProfileContent() {
               <>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   {[
-                    { label: "Study Time", value: fmtTime(studyTime), icon: "⏱️", color: "text-cyan-400", bg: "bg-cyan-950/40 border-cyan-800/50" },
-                    { label: "Courses Done", value: `${completedCourses}`, icon: "📚", color: "text-green-400", bg: "bg-green-950/40 border-green-800/50" },
-                    { label: "Best Quiz", value: bestQuiz > 0 ? `${bestQuiz}%` : "—", icon: "🧠", color: "text-purple-400", bg: "bg-purple-950/40 border-purple-800/50" },
-                    { label: "Roadmap Steps", value: `${roadmapSteps}`, icon: "🗺️", color: "text-amber-400", bg: "bg-amber-950/40 border-amber-800/50" },
+                    { label: "Study Time", value: fmtTime(studyTime), icon: <L.Timer className="w-5 h-5 text-cyan-400" />, color: "text-cyan-400", bg: "bg-cyan-950/40 border-cyan-800/50" },
+                    { label: "Courses Done", value: `${completedCourses}`, icon: <L.BookOpen className="w-5 h-5 text-emerald-400" />, color: "text-green-400", bg: "bg-green-950/40 border-green-800/50" },
+                    { label: "Best Quiz", value: bestQuiz > 0 ? `${bestQuiz}%` : "—", icon: <L.Brain className="w-5 h-5 text-cyan-400" />, color: "text-purple-400", bg: "bg-purple-950/40 border-purple-800/50" },
+                    { label: "Roadmap Steps", value: `${roadmapSteps}`, icon: <L.Map className="w-5 h-5 text-amber-400" />, color: "text-amber-400", bg: "bg-amber-950/40 border-amber-800/50" },
                   ].map(s => (
                     <div key={s.label} className={`${s.bg} border rounded-2xl p-4 text-center`}>
                       <div className="text-2xl mb-1">{s.icon}</div>
@@ -693,9 +695,9 @@ function ProfileContent() {
                     <Map className="w-4 h-4 text-cyan-400" /> Roadmap Progress
                   </h3>
                   {[
-                    { title: "IoT Developer", icon: "📡", color: "from-cyan-500 to-blue-600", steps: 6 },
-                    { title: "Robotics Engineer", icon: "🤖", color: "from-purple-500 to-pink-600", steps: 6 },
-                    { title: "AI/ML Engineer", icon: "🧠", color: "from-orange-500 to-red-600", steps: 6 },
+                    { title: "IoT Developer", icon: <L.Radio className="w-5 h-5 text-cyan-400" />, color: "from-cyan-500 to-blue-600", steps: 6 },
+                    { title: "Robotics Engineer", icon: <L.Bot className="w-5 h-5 text-purple-400" />, color: "from-purple-500 to-pink-600", steps: 6 },
+                    { title: "AI/ML Engineer", icon: <L.Brain className="w-5 h-5 text-orange-400" />, color: "from-orange-500 to-red-600", steps: 6 },
                   ].map(r => {
                     const prog = roadmapProgress[r.title] || [];
                     const done = prog.filter(Boolean).length;
@@ -745,12 +747,12 @@ function ProfileContent() {
                 {/* Quick links */}
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                   {[
-                    { label: "Take a Quiz", desc: "Test your knowledge", icon: "🧠", href: "/learn", color: "border-purple-800/50 hover:border-purple-600" },
-                    { label: "Flashcards", desc: "20 electronics cards", icon: "🃏", href: "/learn", color: "border-cyan-800/50 hover:border-cyan-600" },
-                    { label: "Study Timer", desc: "Pomodoro sessions", icon: "⏱️", href: "/learn", color: "border-amber-800/50 hover:border-amber-600" },
-                    { label: "Roadmaps", desc: "IoT · Robotics · AI", icon: "🗺️", href: "/learn", color: "border-green-800/50 hover:border-green-600" },
-                    { label: "Free Courses", desc: "23 curated courses", icon: "📚", href: "/learn", color: "border-blue-800/50 hover:border-blue-600" },
-                    { label: "Study Notes", desc: "Save your notes", icon: "📝", href: "/learn", color: "border-pink-800/50 hover:border-pink-600" },
+                    { label: "Take a Quiz", desc: "Test your knowledge", icon: <L.Brain className="w-5 h-5 text-cyan-400" />, href: "/learn", color: "border-purple-800/50 hover:border-purple-600" },
+                    { label: "Flashcards", desc: "20 electronics cards", icon: <L.Layers className="w-5 h-5 text-cyan-400" />, href: "/learn", color: "border-cyan-800/50 hover:border-cyan-600" },
+                    { label: "Study Timer", desc: "Pomodoro sessions", icon: <L.Clock className="w-5 h-5 text-cyan-400" />, href: "/learn", color: "border-amber-800/50 hover:border-amber-600" },
+                    { label: "Roadmaps", desc: "IoT · Robotics · AI", icon: <L.Map className="w-5 h-5 text-amber-400" />, href: "/learn", color: "border-green-800/50 hover:border-green-600" },
+                    { label: "Free Courses", desc: "23 curated courses", icon: <L.BookOpen className="w-5 h-5 text-emerald-400" />, href: "/learn", color: "border-blue-800/50 hover:border-blue-600" },
+                    { label: "Study Notes", desc: "Save your notes", icon: <L.FileText className="w-5 h-5 text-blue-400" />, href: "/learn", color: "border-pink-800/50 hover:border-pink-600" },
                   ].map(f => (
                     <Link key={f.label} href={f.href}
                       className={`flex items-center gap-3 bg-gray-900/60 border ${f.color} rounded-xl p-3 transition-all hover:-translate-y-0.5`}>

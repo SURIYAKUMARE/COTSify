@@ -6,6 +6,7 @@ from app.services import ecommerce_service
 router = APIRouter()
 
 
+@router.post("", response_model=PriceComparison, include_in_schema=False)
 @router.post("/", response_model=PriceComparison)
 async def compare_prices(request: CompareRequest):
     """Fetch and compare prices across online platforms."""

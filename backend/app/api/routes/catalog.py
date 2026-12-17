@@ -2,7 +2,11 @@
 from typing import List, Optional
 from pydantic import BaseModel
 from app.services.catalog_service import (
-    CatalogProduct, search_catalog, get_by_id, get_catalog_for_components, CATALOG
+    CatalogProduct,
+    get_all_catalog,
+    get_by_id,
+    get_catalog_for_components,
+    search_catalog,
 )
 
 router = APIRouter()
@@ -24,8 +28,8 @@ async def catalog_for_project(request: CatalogRequest):
 
 @router.get("/all", response_model=List[CatalogProduct])
 async def get_all(category: Optional[str] = None):
-    items = list(CATALOG.values())
-    if category:
+    items = get_all_catalog()
+    if category and category.lower() != "all":
         items = [i for i in items if i.category.lower() == category.lower()]
     return items
 

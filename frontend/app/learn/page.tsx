@@ -1,4 +1,5 @@
 "use client";
+import * as L from "lucide-react";
 import { useState, useEffect, useRef } from "react";
 import RouteGuard from "@/components/RouteGuard";
 import {
@@ -75,7 +76,7 @@ const FLASHCARDS = [
 // ── Roadmap data ──────────────────────────────────────────────────────────────
 const ROADMAPS = [
   {
-    title: "IoT Developer", icon: "📡", color: "from-cyan-500 to-blue-600",
+    title: "IoT Developer", icon: <L.Radio className="w-6 h-6 text-cyan-400" />, color: "from-cyan-500 to-blue-600",
     steps: [
       { label: "Electronics Basics", desc: "Ohm's law, resistors, capacitors, breadboard", done: false },
       { label: "Arduino Fundamentals", desc: "GPIO, PWM, Serial, basic sensors", done: false },
@@ -86,7 +87,7 @@ const ROADMAPS = [
     ],
   },
   {
-    title: "Robotics Engineer", icon: "🤖", color: "from-purple-500 to-pink-600",
+    title: "Robotics Engineer", icon: <L.Bot className="w-6 h-6 text-purple-400" />, color: "from-purple-500 to-pink-600",
     steps: [
       { label: "Electronics & Microcontrollers", desc: "Arduino, motor drivers, sensors", done: false },
       { label: "Motor Control", desc: "DC motors, servos, stepper motors, L298N", done: false },
@@ -97,7 +98,7 @@ const ROADMAPS = [
     ],
   },
   {
-    title: "AI/ML Engineer", icon: "🧠", color: "from-orange-500 to-red-600",
+    title: "AI/ML Engineer", icon: <L.Brain className="w-6 h-6 text-orange-400" />, color: "from-orange-500 to-red-600",
     steps: [
       { label: "Python Programming", desc: "Syntax, NumPy, Pandas, Matplotlib", done: false },
       { label: "Machine Learning Basics", desc: "Regression, classification, Andrew Ng course", done: false },
@@ -208,8 +209,6 @@ function QuizPanel() {
 
   const handleNext = () => {
     if (current + 1 >= questions.length) {
-      saveQuizScore(score + (selected === questions[current].answer ? 0 : 0), questions.length, topic);
-      // final score already tracked
       saveQuizScore(score, questions.length, topic);
       setHistory(getQuizScores());
       setFinished(true);
@@ -223,7 +222,7 @@ function QuizPanel() {
   if (!started) return (
     <div className="max-w-lg mx-auto">
       <div className="bg-gray-900 border border-gray-800 rounded-2xl p-8 text-center mb-6">
-        <div className="text-5xl mb-4">🧠</div>
+        <div className="flex justify-center mb-4"><L.Brain className="w-12 h-12 text-cyan-400" /></div>
         <h3 className="text-white font-bold text-xl mb-2">Electronics Quiz</h3>
         <p className="text-gray-400 text-sm mb-6">Test your knowledge with 10 random questions. Choose a topic or go with mixed questions.</p>
         <div className="flex flex-wrap gap-2 justify-center mb-6">
@@ -241,7 +240,7 @@ function QuizPanel() {
       </div>
       {history.length > 0 && (
         <div className="bg-gray-900 border border-gray-800 rounded-2xl p-5">
-          <h4 className="text-white font-semibold text-sm mb-3 flex items-center gap-2">📊 Recent Scores</h4>
+          <h4 className="text-white font-semibold text-sm mb-3 flex items-center gap-2"><L.BarChart3 className="w-4 h-4 text-cyan-400" /> Recent Scores</h4>
           <div className="flex flex-col gap-2">
             {history.slice(0, 5).map((h, i) => (
               <div key={i} className="flex items-center justify-between text-xs bg-gray-800/50 rounded-xl px-3 py-2">
@@ -262,7 +261,7 @@ function QuizPanel() {
     return (
       <div className="max-w-lg mx-auto text-center">
         <div className="bg-gray-900 border border-gray-800 rounded-2xl p-8">
-          <div className="text-6xl mb-4">{pct >= 80 ? "🏆" : pct >= 60 ? "🎯" : "📚"}</div>
+          <div className="flex justify-center mb-4">{pct >= 80 ? <L.Trophy className="w-14 h-14 text-amber-400" /> : pct >= 60 ? <L.Target className="w-14 h-14 text-cyan-400" /> : <L.BookOpen className="w-14 h-14 text-blue-400" />}</div>
           <h3 className="text-white font-bold text-2xl mb-2">Quiz Complete!</h3>
           <p className="text-gray-400 mb-4">You scored</p>
           <div className={`text-5xl font-bold mb-2 ${pct >= 70 ? "text-green-400" : pct >= 50 ? "text-yellow-400" : "text-red-400"}`}>{score}/{questions.length}</div>
@@ -318,7 +317,7 @@ function QuizPanel() {
               <button key={i} onClick={() => handleAnswer(i)} disabled={answered}
                 className={`flex items-center gap-3 px-4 py-3 rounded-xl border text-left text-sm transition-all disabled:cursor-default ${style}`}>
                 <span className="w-6 h-6 rounded-full border border-current flex items-center justify-center text-xs font-bold flex-shrink-0">
-                  {answered && i === q.answer ? "✓" : answered && i === selected && i !== q.answer ? "✗" : String.fromCharCode(65 + i)}
+                  {answered && i === q.answer ? <L.Check className="w-4 h-4 inline" /> : answered && i === selected && i !== q.answer ? <L.X className="w-4 h-4 inline" /> : String.fromCharCode(65 + i)}
                 </span>
                 {opt}
               </button>
@@ -327,13 +326,13 @@ function QuizPanel() {
         </div>
         {answered && (
           <div className={`text-sm p-3 rounded-xl mb-4 ${selected === q.answer ? "bg-green-950/40 border border-green-800/50 text-green-300" : "bg-red-950/40 border border-red-800/50 text-red-300"}`}>
-            {selected === q.answer ? "✅ Correct!" : `❌ Incorrect. The answer is: ${q.options[q.answer]}`}
+            {selected === q.answer ? "Correct!" : `Incorrect. The answer is: ${q.options[q.answer]}`}
           </div>
         )}
         {answered && (
           <button onClick={handleNext}
             className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-purple-500 to-pink-600 hover:from-purple-400 hover:to-pink-500 text-white font-semibold py-3 rounded-xl text-sm transition-all">
-            {current + 1 >= questions.length ? "See Results 🏆" : "Next Question →"}
+            {current + 1 >= questions.length ? "See Results" : "Next Question ->"}
           </button>
         )}
       </div>
@@ -360,7 +359,7 @@ function FlashcardPanel() {
 
   if (done.size === FLASHCARDS.length) return (
     <div className="text-center py-10">
-      <div className="text-5xl mb-4">🎉</div>
+      <div className="flex justify-center mb-4"><L.Sparkles className="w-12 h-12 text-amber-400" /></div>
       <h3 className="text-white font-bold text-xl mb-2">All cards done!</h3>
       <p className="text-gray-400 mb-2">Score: <span className="text-green-400 font-bold">{score.correct}</span> correct, <span className="text-red-400 font-bold">{score.wrong}</span> wrong</p>
       <p className="text-gray-500 text-sm mb-6">Accuracy: {Math.round((score.correct / FLASHCARDS.length) * 100)}%</p>
@@ -421,6 +420,12 @@ function StudyTimer() {
 
   useEffect(() => { setTotalSecs(getTotalStudyTime()); }, []);
 
+  const savedStopwatchRef = useRef(0);
+
+  useEffect(() => {
+    if (secs === 0) savedStopwatchRef.current = 0;
+  }, [secs]);
+
   useEffect(() => {
     if (running) {
       intervalRef.current = setInterval(() => {
@@ -433,10 +438,17 @@ function StudyTimer() {
       }, 1000);
     } else {
       if (intervalRef.current) clearInterval(intervalRef.current);
-      if (secs > 0 && mode === "stopwatch") { addStudyTime(secs); setTotalSecs(getTotalStudyTime()); }
+      if (mode === "stopwatch") {
+        const delta = secs - savedStopwatchRef.current;
+        if (delta > 0) {
+          addStudyTime(delta);
+          setTotalSecs(getTotalStudyTime());
+          savedStopwatchRef.current = secs;
+        }
+      }
     }
     return () => { if (intervalRef.current) clearInterval(intervalRef.current); };
-  }, [running]);
+  }, [running, mode, pomodoroSecs, secs]);
 
   const fmt = (s: number) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
   const fmtTotal = (s: number) => { const h = Math.floor(s / 3600); const m = Math.floor((s % 3600) / 60); return h > 0 ? `${h}h ${m}m` : `${m}m`; };
@@ -449,7 +461,7 @@ function StudyTimer() {
         {(["pomodoro", "stopwatch"] as const).map(m => (
           <button key={m} onClick={() => { setMode(m); setSecs(0); setRunning(false); }}
             className={`text-xs px-4 py-1.5 rounded-full border transition-all capitalize ${mode === m ? "bg-cyan-950 text-cyan-400 border-cyan-700" : "bg-gray-800 text-gray-500 border-gray-700 hover:text-gray-300"}`}>
-            {m === "pomodoro" ? "🍅 Pomodoro (25m)" : "⏱ Stopwatch"}
+            {m === "pomodoro" ? "Pomodoro (25m)" : "Stopwatch"}
           </button>
         ))}
       </div>
@@ -846,5 +858,5 @@ function LearnContent() {
 }
 
 export default function LearnPage() {
-  return <RouteGuard><LearnContent /></RouteGuard>;
+  return <LearnContent />;
 }

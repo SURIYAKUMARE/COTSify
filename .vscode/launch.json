@@ -4,7 +4,7 @@
     {
       "type": "chrome",
       "request": "launch",
-      "name": "🌐 Open COTsify in Chrome",
+      "name": "Open COTsify in Chrome",
       "url": "http://localhost:3000",
       "webRoot": "${workspaceFolder}/frontend",
       "preLaunchTask": "start-frontend"
@@ -38,7 +38,7 @@
   ],
   "compounds": [
     {
-      "name": "🚀 COTsify Full Stack",
+      "name": "COTsify Full Stack",
       "configurations": ["▶ Frontend (Next.js)", "▶ Backend (FastAPI)"],
       "stopAll": true
     }

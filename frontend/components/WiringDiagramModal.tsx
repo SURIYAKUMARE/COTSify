@@ -155,15 +155,14 @@ export default function WiringDiagramModal({ componentName, onClose }: Props) {
           })}
         </div>
 
-        {/* Footer */}
         <div className="px-5 pb-5">
           <a
-            href={`https://www.google.com/search?q=${encodeURIComponent(componentName + " wiring diagram arduino")}`}
+            href={`https://www.alldatasheet.com/view.jsp?Searchword=${encodeURIComponent(componentName)}`}
             target="_blank" rel="noopener noreferrer"
             className="w-full flex items-center justify-center gap-2 bg-gray-800 hover:bg-gray-700 border border-gray-700 text-gray-300 text-sm font-medium py-2.5 rounded-xl transition-all"
           >
             <ExternalLink className="w-4 h-4" />
-            Search more on Google
+            Find More Datasheets
           </a>
         </div>
       </div>

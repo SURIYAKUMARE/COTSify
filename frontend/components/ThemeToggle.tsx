@@ -27,7 +27,7 @@ function applyTheme(dark: boolean) {
     root.classList.add("dark");
     root.classList.remove("light");
     document.body.style.backgroundColor = "#030712";
-    document.body.style.color = "#f9fafb";
+    document.body.style.color = "#f8fafc";
   } else {
     root.classList.add("light");
     root.classList.remove("dark");
@@ -41,8 +41,9 @@ export default function ThemeToggle() {
   return (
     <button
       onClick={toggle}
-      className="hidden lg:flex items-center justify-center w-8 h-8 rounded-lg bg-gray-900 border border-gray-800 hover:border-cyan-700 text-gray-400 hover:text-cyan-400 transition-all"
+      className="flex items-center justify-center w-8 h-8 rounded-lg bg-gray-900 border border-gray-800 hover:border-cyan-600 text-gray-400 hover:text-cyan-400 transition-all"
       title={dark ? "Switch to light mode" : "Switch to dark mode"}
+      aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
     >
       {dark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
     </button>

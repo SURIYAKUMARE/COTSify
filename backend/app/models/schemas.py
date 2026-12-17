@@ -1,18 +1,66 @@
-from pydantic import BaseModel, EmailStr
-from typing import List, Optional
+import re
 from datetime import datetime
+from typing import Any, Dict, List, Optional
+from pydantic import BaseModel, field_validator
+
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def _validate_email_str(v: str) -> str:
+    val = v.strip().lower()
+    if not _EMAIL_RE.match(val):
+        raise ValueError("Please enter a valid email address")
+    return val
 
 
 # ── Auth ──────────────────────────────────────────────────────────────────────
 class SignUpRequest(BaseModel):
-    email: EmailStr
+    email: str
     password: str
     full_name: Optional[str] = None
 
+    @field_validator("email")
+    @classmethod
+    def check_email(cls, v: str) -> str:
+        return _validate_email_str(v)
+
 
 class SignInRequest(BaseModel):
-    email: EmailStr
+    email: str
     password: str
+
+    @field_validator("email")
+    @classmethod
+    def check_email(cls, v: str) -> str:
+        return _validate_email_str(v)
+
+
+class GuestRequest(BaseModel):
+    full_name: Optional[str] = "Guest Builder"
+
+
+class UpdateProfileRequest(BaseModel):
+    full_name: Optional[str] = None
+    avatar_url: Optional[str] = None
+
+
+class ResetPasswordRequest(BaseModel):
+    email: str
+    new_password: str
+
+    @field_validator("email")
+    @classmethod
+    def check_email(cls, v: str) -> str:
+        return _validate_email_str(v)
+
+
+class UserOut(BaseModel):
+    id: str
+    email: str
+    full_name: str
+    role: str = "user"
+    avatar_url: Optional[str] = None
+    provider: str = "local"
 
 
 class AuthResponse(BaseModel):
@@ -20,6 +68,9 @@ class AuthResponse(BaseModel):
     token_type: str = "bearer"
     user_id: str
     email: str
+    full_name: Optional[str] = None
+    role: str = "user"
+    user: Optional[UserOut] = None
 
 
 # ── Analysis ──────────────────────────────────────────────────────────────────
@@ -34,6 +85,8 @@ class Component(BaseModel):
     description: str
     quantity: Optional[int] = 1
     search_query: str      # optimised query for product search
+    estimated_price_inr: Optional[float] = None
+    pinout_hint: Optional[str] = None
 
 
 class AnalyzeResponse(BaseModel):
@@ -41,14 +94,19 @@ class AnalyzeResponse(BaseModel):
     summary: str
     hardware: List[Component]
     software: List[Component]
+    wiring_guide: List[str] = []
+    starter_code: Optional[str] = None
+    difficulty: Optional[str] = None
+    source: str = "engine"
 
 
 # ── Stores ────────────────────────────────────────────────────────────────────
 class NearbyStoreRequest(BaseModel):
-    component_name: str
-    latitude: float
-    longitude: float
-    radius_meters: int = 10000
+    component_name: str = "electronics store"
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+    city: Optional[str] = None
+    radius_meters: int = 15000
 
 
 class StoreResult(BaseModel):
@@ -62,11 +120,14 @@ class StoreResult(BaseModel):
     maps_url: str
     lat: float
     lng: float
+    phone: Optional[str] = None
+    source: Optional[str] = "osm"
 
 
 class NearbyStoresResponse(BaseModel):
     component_name: str
     stores: List[StoreResult]
+    resolved_location: Optional[str] = None
 
 
 # ── Online Products ───────────────────────────────────────────────────────────
@@ -109,14 +170,29 @@ class PriceComparison(BaseModel):
 class SaveProjectRequest(BaseModel):
     user_id: str
     project_title: str
-    analysis: dict
+    analysis: Dict[str, Any]
     bookmarked_components: Optional[List[str]] = []
+    status: Optional[str] = "planning"
+    notes: Optional[str] = ""
+    estimated_cost: Optional[float] = None
+
+
+class UpdateProjectRequest(BaseModel):
+    user_id: str
+    status: Optional[str] = None
+    notes: Optional[str] = None
+    analysis: Optional[Dict[str, Any]] = None
+    bookmarked_components: Optional[List[str]] = None
+    estimated_cost: Optional[float] = None
 
 
 class ProjectRecord(BaseModel):
     id: str
     user_id: str
     project_title: str
-    analysis: dict
+    analysis: Dict[str, Any]
     bookmarked_components: List[str]
+    status: str = "planning"
+    notes: str = ""
+    estimated_cost: Optional[float] = None
     created_at: datetime

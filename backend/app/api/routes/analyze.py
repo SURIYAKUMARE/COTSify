@@ -6,6 +6,7 @@ from app.core.config import settings
 router = APIRouter()
 
 
+@router.post("", response_model=AnalyzeResponse, include_in_schema=False)
 @router.post("/", response_model=AnalyzeResponse)
 async def analyze_project(request: AnalyzeRequest):
     """Analyze a project title and extract required components."""

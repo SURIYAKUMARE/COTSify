@@ -3,9 +3,18 @@ backend/.env
 frontend/.env.local
 frontend/.env.production
 *.env
+*.env.local
 # Keep example files
 !*.env.example
 !*.env.local.example
+
+# Local SQLite databases & Vercel links
+*.db
+*.db-shm
+*.db-wal
+backend/app/data/*.db
+.vercel
+frontend/.vercel
 
 # Python
 __pycache__/

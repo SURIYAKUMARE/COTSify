@@ -1,33 +1,58 @@
 "use client";
 import { useEffect, useState } from "react";
 import { getNearbyStores, StoreResult } from "@/lib/api";
-import { MapPin, Star, Navigation, ExternalLink, Loader2, AlertCircle, RefreshCw, Map } from "lucide-react";
+import {
+  MapPin, Star, Navigation, ExternalLink, Loader2,
+  AlertCircle, RefreshCw, Search, Phone, Compass,
+} from "lucide-react";
 
 interface Props {
   componentName?: string;
 }
 
+const QUICK_CITIES = ["Chennai", "Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Pune"];
+
 export default function NearbyStoresPanel({ componentName }: Props) {
   const [stores, setStores] = useState<StoreResult[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [locationDenied, setLocationDenied] = useState(false);
-  const [userLat, setUserLat] = useState<number | null>(null);
-  const [userLng, setUserLng] = useState<number | null>(null);
+  const [cityInput, setCityInput] = useState("");
+  const [activeLocation, setActiveLocation] = useState<string>("");
+  const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
 
-  const fetchStores = (lat: number, lng: number) => {
+  const searchByCoords = async (lat: number, lng: number, label = "Your GPS Location") => {
     setLoading(true);
     setError("");
-    // Always search for "electronics store" regardless of component name
-    getNearbyStores("electronics store components", lat, lng)
-      .then(results => setStores(results))
-      .catch(() => setError("Failed to fetch nearby stores. Try again."))
-      .finally(() => setLoading(false));
+    try {
+      const res = await getNearbyStores(componentName || "electronics store", lat, lng);
+      setStores(res.stores);
+      setActiveLocation(res.resolved_location || label);
+    } catch {
+      setError("Could not load stores. Try entering your city name.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const searchByCity = async (city: string) => {
+    const clean = city.trim();
+    if (!clean) return;
+    setLoading(true);
+    setError("");
+    try {
+      const res = await getNearbyStores(componentName || "electronics store", null, null, clean);
+      setStores(res.stores);
+      setActiveLocation(res.resolved_location || clean);
+    } catch {
+      setError("Could not locate stores for that city.");
+    } finally {
+      setLoading(false);
+    }
   };
 
   const requestLocation = () => {
     if (!navigator.geolocation) {
-      setError("Geolocation is not supported by your browser.");
+      searchByCity("Chennai");
       return;
     }
     setLoading(true);
@@ -35,180 +60,185 @@ export default function NearbyStoresPanel({ componentName }: Props) {
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         const { latitude, longitude } = pos.coords;
-        setUserLat(latitude);
-        setUserLng(longitude);
-        fetchStores(latitude, longitude);
+        setCoords({ lat: latitude, lng: longitude });
+        searchByCoords(latitude, longitude);
       },
-      (err) => {
-        setLocationDenied(err.code === 1);
-        setError(
-          err.code === 1
-            ? "Location access denied. Please allow location in your browser settings and try again."
-            : "Unable to get your location. Please try again."
-        );
-        setLoading(false);
+      () => {
+        // Gracefully load major electronics market results instead of blocking the user
+        searchByCity(cityInput || "Chennai");
       },
-      { enableHighAccuracy: true, timeout: 10000 }
+      { enableHighAccuracy: false, timeout: 6000 }
     );
   };
 
   useEffect(() => {
     requestLocation();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const openGoogleMapsSearch = () => {
-    if (userLat && userLng) {
-      window.open(
-        `https://www.google.com/maps/search/electronics+store/@${userLat},${userLng},14z`,
-        "_blank"
-      );
-    } else {
-      window.open("https://www.google.com/maps/search/electronics+store+near+me", "_blank");
-    }
+  const handleCitySubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    searchByCity(cityInput);
   };
 
-  if (locationDenied) {
-    return (
-      <div className="flex flex-col gap-3">
-        <div className="flex items-start gap-3 text-yellow-400 bg-yellow-950/30 border border-yellow-800/50 rounded-xl p-4">
-          <AlertCircle className="w-5 h-5 flex-shrink-0 mt-0.5" />
-          <div>
-            <p className="font-medium text-sm">Location access denied</p>
-            <p className="text-yellow-500/70 text-xs mt-1">
-              Enable location in your browser settings, then click retry.
-            </p>
+  return (
+    <div className="flex flex-col gap-4">
+      {/* City / Area Search Bar */}
+      <div className="bg-gray-900/70 border border-gray-800 rounded-2xl p-4">
+        <form onSubmit={handleCitySubmit} className="flex flex-col sm:flex-row gap-2 mb-3">
+          <div className="relative flex-1">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
+            <input
+              type="text"
+              value={cityInput}
+              onChange={(e) => setCityInput(e.target.value)}
+              placeholder="Enter city, area, or PIN code (e.g. Bengaluru, Ritchie Street, 600002)"
+              className="w-full bg-gray-950 border border-gray-700 rounded-xl pl-10 pr-4 py-2.5 text-white text-sm placeholder-gray-500 focus:outline-none focus:border-cyan-500"
+            />
           </div>
-        </div>
-        <button
-          onClick={() => { setLocationDenied(false); requestLocation(); }}
-          className="flex items-center justify-center gap-2 bg-gray-800 hover:bg-gray-700 border border-gray-700 text-gray-300 text-sm py-2.5 rounded-xl transition-colors"
-        >
-          <RefreshCw className="w-4 h-4" /> Retry with location
-        </button>
-        <button
-          onClick={openGoogleMapsSearch}
-          className="flex items-center justify-center gap-2 bg-blue-950/60 hover:bg-blue-900/60 border border-blue-800/50 text-blue-400 text-sm py-2.5 rounded-xl transition-colors"
-        >
-          <Map className="w-4 h-4" /> Search on Google Maps
-        </button>
-      </div>
-    );
-  }
+          <button
+            type="submit"
+            disabled={loading || !cityInput.trim()}
+            className="bg-cyan-500 hover:bg-cyan-400 disabled:opacity-50 text-gray-950 font-semibold px-4 py-2.5 rounded-xl text-sm transition-colors flex items-center justify-center gap-1.5"
+          >
+            <Search className="w-4 h-4" /> Find Stores
+          </button>
+          <button
+            type="button"
+            onClick={requestLocation}
+            disabled={loading}
+            className="bg-gray-800 hover:bg-gray-700 border border-gray-700 text-gray-200 px-3.5 py-2.5 rounded-xl text-sm transition-colors flex items-center justify-center gap-1.5"
+            title="Use current GPS location"
+          >
+            <Compass className="w-4 h-4 text-cyan-400" />
+            <span className="hidden sm:inline">Use GPS</span>
+          </button>
+        </form>
 
-  if (loading) {
-    return (
-      <div className="flex flex-col items-center gap-3 py-8 text-gray-400">
-        <div className="relative">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-xs text-gray-500 mr-1">Popular hubs:</span>
+          {QUICK_CITIES.map((c) => (
+            <button
+              key={c}
+              type="button"
+              onClick={() => {
+                setCityInput(c);
+                searchByCity(c);
+              }}
+              className="text-xs bg-gray-800 hover:bg-cyan-950 border border-gray-700 hover:border-cyan-700 text-gray-300 hover:text-cyan-300 px-2.5 py-1 rounded-full transition-colors"
+            >
+              {c}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {activeLocation && !loading && (
+        <div className="flex items-center justify-between text-xs px-1">
+          <div className="flex items-center gap-2 text-emerald-400">
+            <span className="w-2 h-2 bg-emerald-400 rounded-full animate-pulse" />
+            <span>Showing stores near: <strong className="text-white">{activeLocation}</strong></span>
+          </div>
+          {coords && (
+            <button
+              onClick={() => searchByCoords(coords.lat, coords.lng)}
+              className="text-gray-400 hover:text-cyan-400 flex items-center gap-1"
+            >
+              <RefreshCw className="w-3 h-3" /> Refresh GPS
+            </button>
+          )}
+        </div>
+      )}
+
+      {loading && (
+        <div className="flex flex-col items-center gap-3 py-10 text-gray-400">
           <Loader2 className="w-8 h-8 animate-spin text-cyan-400" />
-          <div className="absolute inset-0 rounded-full border-2 border-cyan-400/20 animate-ping" />
+          <p className="text-sm">Searching real electronics & component stores...</p>
         </div>
-        <p className="text-sm">Finding nearby electronics stores...</p>
-        <p className="text-xs text-gray-600">Using your live location</p>
-      </div>
-    );
-  }
+      )}
 
-  if (error) {
-    return (
-      <div className="flex flex-col gap-3">
+      {error && !loading && (
         <div className="flex items-center gap-2 text-red-400 bg-red-950/30 border border-red-800/50 rounded-xl p-4 text-sm">
           <AlertCircle className="w-4 h-4 flex-shrink-0" /> {error}
         </div>
-        <button
-          onClick={requestLocation}
-          className="flex items-center justify-center gap-2 bg-gray-800 hover:bg-gray-700 border border-gray-700 text-gray-300 text-sm py-2.5 rounded-xl transition-colors"
-        >
-          <RefreshCw className="w-4 h-4" /> Try again
-        </button>
-      </div>
-    );
-  }
+      )}
 
-  if (stores.length === 0) {
-    return (
-      <div className="flex flex-col gap-3">
-        <p className="text-gray-500 text-sm text-center py-4">No electronics stores found nearby.</p>
-        <button
-          onClick={openGoogleMapsSearch}
-          className="flex items-center justify-center gap-2 bg-blue-950/60 hover:bg-blue-900/60 border border-blue-800/50 text-blue-400 text-sm py-2.5 rounded-xl transition-colors"
-        >
-          <Map className="w-4 h-4" /> Search on Google Maps
-        </button>
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex flex-col gap-3">
-      {/* Live location badge + Google Maps button */}
-      <div className="flex items-center justify-between mb-1">
-        <div className="flex items-center gap-2 text-xs text-green-400">
-          <span className="w-2 h-2 bg-green-400 rounded-full animate-pulse" />
-          Live location active
+      {!loading && stores.length === 0 && (
+        <div className="text-center py-8 bg-gray-900/50 border border-gray-800 rounded-2xl">
+          <p className="text-gray-400 text-sm mb-2">No stores found in this exact radius.</p>
+          <p className="text-gray-500 text-xs">Try searching a broader city name like Chennai, Bengaluru, or Mumbai.</p>
         </div>
-        <button
-          onClick={openGoogleMapsSearch}
-          className="flex items-center gap-1.5 text-xs text-blue-400 hover:text-blue-300 bg-blue-950/40 border border-blue-800/40 px-3 py-1.5 rounded-full transition-colors"
-        >
-          <Map className="w-3.5 h-3.5" /> View on Google Maps
-        </button>
-      </div>
+      )}
 
-      {stores.map((store) => (
-        <div key={store.place_id} className="bg-gray-900 border border-gray-800 hover:border-cyan-800/50 rounded-xl p-4 flex items-start gap-3 transition-all hover:-translate-y-0.5">
-          <div className="p-2 bg-cyan-950 rounded-lg flex-shrink-0">
-            <MapPin className="w-4 h-4 text-cyan-400" />
-          </div>
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center justify-between gap-2">
-              <h4 className="text-white font-medium text-sm truncate">{store.name}</h4>
-              <span className={`text-xs px-2 py-0.5 rounded-full flex-shrink-0 font-medium ${
-                store.open_now === true
-                  ? "bg-green-950 text-green-400 border border-green-800/50"
-                  : store.open_now === false
-                  ? "bg-red-950 text-red-400 border border-red-800/50"
-                  : "bg-gray-800 text-gray-500 border border-gray-700"
-              }`}>
-                {store.open_now === true ? "Open" : store.open_now === false ? "Closed" : "Unknown"}
-              </span>
-            </div>
-            <p className="text-gray-400 text-xs mt-0.5 truncate">{store.address}</p>
-            <div className="flex items-center gap-3 mt-2">
-              {store.rating && (
-                <span className="flex items-center gap-1 text-yellow-400 text-xs">
-                  <Star className="w-3 h-3 fill-yellow-400" />
-                  {store.rating}
-                  {store.total_ratings && (
-                    <span className="text-gray-500">({store.total_ratings})</span>
+      {!loading && stores.length > 0 && (
+        <div className="grid sm:grid-cols-2 gap-3">
+          {stores.map((store) => (
+            <div
+              key={store.place_id}
+              className="bg-gray-900 border border-gray-800 hover:border-cyan-800/60 rounded-2xl p-4 flex items-start gap-3 transition-all"
+            >
+              <div className="p-2.5 bg-cyan-950 border border-cyan-900/60 rounded-xl flex-shrink-0">
+                <MapPin className="w-4 h-4 text-cyan-400" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-start justify-between gap-2">
+                  <h4 className="text-white font-semibold text-sm truncate">{store.name}</h4>
+                  {store.open_now !== undefined && store.open_now !== null ? (
+                    <span
+                      className={`text-[11px] px-2 py-0.5 rounded-full flex-shrink-0 font-medium border ${
+                        store.open_now
+                          ? "bg-green-950 text-green-400 border-green-800/50"
+                          : "bg-red-950 text-red-400 border-red-800/50"
+                      }`}
+                    >
+                      {store.open_now ? "Open" : "Closed"}
+                    </span>
+                  ) : (
+                    <span className="text-[11px] px-2 py-0.5 rounded-full flex-shrink-0 bg-gray-800 text-gray-400 border border-gray-700 capitalize">
+                      {store.source || "Local"}
+                    </span>
                   )}
-                </span>
-              )}
-              {store.distance_km && (
-                <span className="flex items-center gap-1 text-gray-400 text-xs">
-                  <Navigation className="w-3 h-3" /> {store.distance_km} km
-                </span>
-              )}
-            </div>
-          </div>
-          <a
-            href={store.maps_url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-gray-500 hover:text-cyan-400 transition-colors flex-shrink-0 p-1"
-            title="Open in Google Maps"
-          >
-            <ExternalLink className="w-4 h-4" />
-          </a>
-        </div>
-      ))}
+                </div>
 
-      <button
-        onClick={requestLocation}
-        className="flex items-center justify-center gap-2 text-xs text-gray-500 hover:text-gray-300 transition-colors mt-1"
-      >
-        <RefreshCw className="w-3.5 h-3.5" /> Refresh stores
-      </button>
+                <p className="text-gray-400 text-xs mt-1 line-clamp-2">{store.address}</p>
+
+                <div className="flex items-center flex-wrap gap-3 mt-2.5">
+                  {store.rating && (
+                    <span className="flex items-center gap-1 text-yellow-400 text-xs font-medium">
+                      <Star className="w-3 h-3 fill-yellow-400" />
+                      {store.rating}
+                      {store.total_ratings && (
+                        <span className="text-gray-500 font-normal">({store.total_ratings})</span>
+                      )}
+                    </span>
+                  )}
+                  {store.distance_km !== undefined && store.distance_km !== null && (
+                    <span className="flex items-center gap-1 text-gray-400 text-xs">
+                      <Navigation className="w-3 h-3 text-cyan-400" /> {store.distance_km} km away
+                    </span>
+                  )}
+                  {store.phone && (
+                    <span className="flex items-center gap-1 text-gray-400 text-xs">
+                      <Phone className="w-3 h-3" /> {store.phone}
+                    </span>
+                  )}
+                </div>
+
+                <div className="mt-3 flex gap-2">
+                  <a
+                    href={store.maps_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-xs bg-gray-800 hover:bg-cyan-950 border border-gray-700 hover:border-cyan-700 text-cyan-400 px-3 py-1.5 rounded-lg transition-colors"
+                  >
+                    <ExternalLink className="w-3 h-3" /> View Map
+                  </a>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-# COTsify Auto Setup Script
+﻿# COTsify Auto Setup Script
 # Run this in PowerShell: .\setup.ps1
 
 Write-Host ""
@@ -43,10 +43,8 @@ if (!(Test-Path "backend\.env")) {
 
 if (!(Test-Path "frontend\.env.local")) {
     @"
-NEXT_PUBLIC_SUPABASE_URL=https://placeholder.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=placeholder
-NEXT_PUBLIC_BACKEND_URL=http://localhost:8000
-NEXT_PUBLIC_GOOGLE_MAPS_API_KEY=
+BACKEND_INTERNAL_URL=http://127.0.0.1:8000
+NEXT_PUBLIC_BACKEND_URL=
 "@ | Out-File -FilePath "frontend\.env.local" -Encoding utf8
     Write-Host "  Created frontend\.env.local" -ForegroundColor Green
 } else {
@@ -77,11 +75,10 @@ Write-Host "  API Docs  ->  http://localhost:8000/docs" -ForegroundColor White
 Write-Host ""
 Write-Host "========================================" -ForegroundColor Cyan
 Write-Host ""
-Write-Host "  To enable Google / Phone login:" -ForegroundColor Yellow
-Write-Host "  1. Create free account at supabase.com" -ForegroundColor White
-Write-Host "  2. Get Project URL + Anon Key" -ForegroundColor White
-Write-Host "  3. Paste into frontend\.env.local" -ForegroundColor White
-Write-Host "  4. Enable Google in Supabase Auth settings" -ForegroundColor White
+Write-Host "  Local SQLite authentication & Guest Mode are ready out of the box." -ForegroundColor Cyan
+Write-Host "  - Open http://localhost:3000/auth/signin to sign in or use 1-click Guest Mode" -ForegroundColor White
+Write-Host "  - Optional: add GEMINI_API_KEY to backend\.env for live AI generation" -ForegroundColor White
+Write-Host "  - Store Finder uses OpenStreetMap Nominatim + Overpass automatically" -ForegroundColor White
 Write-Host ""
 
 # Open Chrome

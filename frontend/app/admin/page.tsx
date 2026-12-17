@@ -1,799 +1,1093 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import Navbar from "@/components/Navbar";
+import StatCard from "@/components/StatCard";
+import { useToast } from "@/components/Toast";
+import { api } from "@/lib/api";
 import { CATALOG_DATA } from "@/lib/catalog-data";
 import { CatalogProduct } from "@/lib/catalog-types";
 import {
-  Shield, LogOut, Package, Users, BarChart3, MapPin, Edit3,
-  Save, X, Plus, Trash2, Eye, TrendingUp, Cpu, Search,
-  CheckCircle2, AlertCircle, Store, Star, Phone, Globe,
-  Activity, Layers, ShoppingCart, Zap, RotateCcw, IndianRupee,
-  ChevronDown, Filter, Tag, RefreshCw,
+  ShieldCheck,
+  Lock,
+  LayoutDashboard,
+  Cpu,
+  Store,
+  Users,
+  BarChart3,
+  Plus,
+  Trash2,
+  Edit3,
+  Save,
+  RotateCcw,
+  RefreshCw,
+  LogOut,
+  Search,
+  CheckCircle2,
+  AlertCircle,
+  ExternalLink,
+  X,
 } from "lucide-react";
 
-const ADMIN_EMAIL = process.env.NEXT_PUBLIC_ADMIN_EMAIL || "suryaaswin000@gmail.com";
-const ADMIN_PASS  = process.env.NEXT_PUBLIC_ADMIN_PASS  || "suryaaswin12";
+const ADMIN_TOKEN_KEY = "cotsify_admin_token";
 const ADMIN_SESSION_KEY = "cotsify_admin_session";
-const OVERRIDES_KEY = "admin_catalog_overrides";
-const SHOPS_KEY = "admin_shops";
+const ADMIN_EMAIL_KEY = "cotsify_admin_email";
 
-interface Shop {
-  id: string; name: string; address: string; city: string;
-  phone: string; maps_url: string; rating: number; category: string; active: boolean;
+type AdminTab = "overview" | "components" | "shops" | "users" | "analytics";
+
+interface AdminStats {
+  users_count: number;
+  projects_count: number;
+  shops_count: number;
+  overrides_count: number;
+  project_statuses: {
+    planning: number;
+    in_progress: number;
+    completed: number;
+  };
 }
 
-function getOverrides(): Record<string, Partial<CatalogProduct>> {
-  if (typeof window === "undefined") return {};
-  try { return JSON.parse(localStorage.getItem(OVERRIDES_KEY) || "{}"); } catch { return {}; }
+interface AdminUserRow {
+  id: string;
+  email: string;
+  full_name: string;
+  role: string;
+  created_at: string;
+  project_count: number;
+  completed_count: number;
+  in_progress_count: number;
 }
-function saveOverride(id: string, data: Partial<CatalogProduct>) {
-  const o = getOverrides(); o[id] = { ...o[id], ...data };
-  localStorage.setItem(OVERRIDES_KEY, JSON.stringify(o));
-}
-function getShops(): Shop[] {
-  if (typeof window === "undefined") return [];
-  try { return JSON.parse(localStorage.getItem(SHOPS_KEY) || "[]"); } catch { return []; }
-}
-function saveShops(shops: Shop[]) { localStorage.setItem(SHOPS_KEY, JSON.stringify(shops)); }
 
-type Tab = "overview" | "components" | "shops" | "users" | "analytics";
+interface AdminShop {
+  id: string;
+  name: string;
+  address: string;
+  city: string;
+  phone: string;
+  maps_url: string;
+  rating: number;
+  category: string;
+  lat?: number | null;
+  lng?: number | null;
+  active: boolean;
+  created_at?: string;
+}
+
+interface CatalogOverride {
+  name?: string;
+  price_inr?: number;
+  price_usd?: number;
+  rating?: number;
+  reviews?: number;
+  stock_qty?: number;
+  availability?: string;
+}
+
+const EMPTY_SHOP_FORM = {
+  name: "",
+  address: "",
+  city: "",
+  phone: "",
+  maps_url: "",
+  rating: "4.5",
+  category: "Electronics",
+  active: true,
+};
 
 export default function AdminPage() {
-  const [loggedIn, setLoggedIn] = useState(false);
-  const [email, setEmail] = useState("");
-  const [pass, setPass] = useState("");
-  const [showPass, setShowPass] = useState(false);
-  const [loginErr, setLoginErr] = useState("");
-  const [tab, setTab] = useState<Tab>("overview");
+  const { success, error, info } = useToast();
+
+  const [token, setToken] = useState<string | null>(null);
+  const [adminEmail, setAdminEmail] = useState<string>("");
+  const [authChecking, setAuthChecking] = useState(true);
+
+  const [emailInput, setEmailInput] = useState("");
+  const [passwordInput, setPasswordInput] = useState("");
+  const [signingIn, setSigningIn] = useState(false);
+  const [authError, setAuthError] = useState("");
+
+  const [activeTab, setActiveTab] = useState<AdminTab>("overview");
+  const [loadingData, setLoadingData] = useState(false);
+
+  const [stats, setStats] = useState<AdminStats>({
+    users_count: 0,
+    projects_count: 0,
+    shops_count: 0,
+    overrides_count: 0,
+    project_statuses: { planning: 0, in_progress: 0, completed: 0 },
+  });
+  const [users, setUsers] = useState<AdminUserRow[]>([]);
+  const [shops, setShops] = useState<AdminShop[]>([]);
+  const [overrides, setOverrides] = useState<Record<string, CatalogOverride>>({});
+
+  // Components tab state
+  const [compSearch, setCompSearch] = useState("");
+  const [compCategory, setCompCategory] = useState("All");
+  const [editingProd, setEditingProd] = useState<CatalogProduct | null>(null);
+  const [overrideForm, setOverrideForm] = useState({
+    price_inr: "",
+    stock_qty: "",
+    rating: "",
+    availability: "in_stock",
+  });
+
+  // Shops tab state
+  const [showShopForm, setShowShopForm] = useState(false);
+  const [editingShopId, setEditingShopId] = useState<string | null>(null);
+  const [shopForm, setShopForm] = useState(EMPTY_SHOP_FORM);
+
+  const authHeaders = (tok: string) => ({ Authorization: `Bearer ${tok}` });
+
+  const loadAllAdminData = async (tok: string) => {
+    setLoadingData(true);
+    try {
+      const [statsRes, usersRes, shopsRes, ovRes] = await Promise.all([
+        api.get("/api/admin/stats", { headers: authHeaders(tok) }),
+        api.get("/api/admin/users", { headers: authHeaders(tok) }),
+        api.get("/api/admin/shops"),
+        api.get("/api/admin/overrides"),
+      ]);
+      setStats(statsRes.data);
+      setUsers(usersRes.data.users || []);
+      const loadedShops = shopsRes.data.shops || [];
+      setShops(loadedShops);
+      const loadedOverrides = ovRes.data.overrides || {};
+      setOverrides(loadedOverrides);
+
+      try {
+        localStorage.setItem("cotsify_admin_shops", JSON.stringify(loadedShops));
+        localStorage.setItem("cotsify_admin_overrides", JSON.stringify(loadedOverrides));
+      } catch {}
+    } catch (err: unknown) {
+      const status = (err as { response?: { status?: number } })?.response?.status;
+      if (status === 401 || status === 403) {
+        handleLogout(false);
+        setAuthError("Admin session expired. Please sign in again.");
+      } else {
+        error("Could not load admin telemetry from backend.");
+      }
+    } finally {
+      setLoadingData(false);
+    }
+  };
 
   useEffect(() => {
-    if (typeof window !== "undefined" && localStorage.getItem(ADMIN_SESSION_KEY) === "1") setLoggedIn(true);
+    const savedTok = localStorage.getItem(ADMIN_TOKEN_KEY);
+    const savedEmail = localStorage.getItem(ADMIN_EMAIL_KEY) || "";
+    if (savedTok) {
+      setToken(savedTok);
+      setAdminEmail(savedEmail);
+      loadAllAdminData(savedTok).finally(() => setAuthChecking(false));
+    } else {
+      setAuthChecking(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (email === ADMIN_EMAIL && pass === ADMIN_PASS) {
+    setAuthError("");
+    if (!emailInput.trim() || !passwordInput) {
+      setAuthError("Enter both administrator email and password.");
+      return;
+    }
+    setSigningIn(true);
+    try {
+      const { data } = await api.post("/api/auth/signin", {
+        email: emailInput.trim(),
+        password: passwordInput,
+      });
+      if (data?.user?.role !== "admin") {
+        setAuthError("Administrator role required for this console.");
+        setSigningIn(false);
+        return;
+      }
+      const newTok = data.access_token;
+      localStorage.setItem(ADMIN_TOKEN_KEY, newTok);
       localStorage.setItem(ADMIN_SESSION_KEY, "1");
-      setLoggedIn(true);
-    } else setLoginErr("Invalid credentials. Check the hint card above.");
+      localStorage.setItem(ADMIN_EMAIL_KEY, data.user.email);
+      setToken(newTok);
+      setAdminEmail(data.user.email);
+      setPasswordInput("");
+      await loadAllAdminData(newTok);
+      success("Signed in to COTsify Admin Console");
+    } catch (err: unknown) {
+      const msg =
+        (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ||
+        "Invalid administrator credentials or backend unreachable.";
+      setAuthError(msg);
+    } finally {
+      setSigningIn(false);
+    }
   };
 
-  const handleLogout = () => {
+  const handleLogout = (showNotice = true) => {
+    localStorage.removeItem(ADMIN_TOKEN_KEY);
     localStorage.removeItem(ADMIN_SESSION_KEY);
-    setLoggedIn(false);
+    localStorage.removeItem(ADMIN_EMAIL_KEY);
+    setToken(null);
+    setAdminEmail("");
+    if (showNotice) info("Signed out from Admin Console");
   };
 
-  if (!loggedIn) return (
-    <div className="min-h-screen bg-gray-950 flex items-center justify-center px-4">
-      <div className="w-full max-w-md">
-        <div className="text-center mb-8">
-          <div className="w-20 h-20 bg-gradient-to-br from-red-500 to-orange-600 rounded-3xl flex items-center justify-center mx-auto mb-4 shadow-2xl shadow-red-500/30">
-            <Shield className="w-10 h-10 text-white" />
-          </div>
-          <h1 className="text-3xl font-bold text-white">Admin Panel</h1>
-          <p className="text-gray-400 text-sm mt-1">COTsify Administration Dashboard</p>
-        </div>
+  // ── Catalog Override handlers ──
+  const openEditProduct = (prod: CatalogProduct) => {
+    const ov = overrides[prod.id] || {};
+    setEditingProd(prod);
+    setOverrideForm({
+      price_inr: String(ov.price_inr ?? prod.price_inr),
+      stock_qty: String(ov.stock_qty ?? prod.stock_qty),
+      rating: String(ov.rating ?? prod.rating),
+      availability: ov.availability ?? prod.availability,
+    });
+  };
 
-        <div className="bg-amber-950/40 border border-amber-800/50 rounded-2xl p-4 mb-5">
-          <p className="text-amber-400 text-xs font-semibold mb-2 flex items-center gap-1.5">
-            <Shield className="w-3.5 h-3.5" /> Admin Credentials
-          </p>
-          <div className="grid grid-cols-2 gap-2 text-xs">
-            <div className="bg-gray-900/60 rounded-xl p-2.5">
-              <p className="text-gray-500 mb-0.5">Email</p>
-              <p className="text-white font-mono font-bold">suryaaswin000@gmail.com</p>
-            </div>
-            <div className="bg-gray-900/60 rounded-xl p-2.5">
-              <p className="text-gray-500 mb-0.5">Password</p>
-              <p className="text-white font-mono font-bold">suryaaswin12</p>
-            </div>
-          </div>
-        </div>
+  const saveProductOverride = async () => {
+    if (!editingProd || !token) return;
+    const priceInr = Number(overrideForm.price_inr);
+    const stockQty = Number(overrideForm.stock_qty);
+    const ratingVal = Number(overrideForm.rating);
 
-        <form onSubmit={handleLogin} className="bg-gray-900 border border-gray-800 rounded-2xl p-8 flex flex-col gap-4">
-          {loginErr && (
-            <div className="flex items-center gap-2 bg-red-950/50 border border-red-800 text-red-400 text-sm rounded-xl px-4 py-3">
-              <AlertCircle className="w-4 h-4 flex-shrink-0" />{loginErr}
-            </div>
-          )}
-          <div>
-            <label className="block text-sm text-gray-400 mb-1.5">Admin Email</label>
-            <input type="email" value={email} onChange={e => setEmail(e.target.value)} required
-              className="w-full bg-gray-800 border border-gray-700 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-red-500 transition-colors"
-              placeholder="admin@cotsify.com" />
-          </div>
-          <div>
-            <label className="block text-sm text-gray-400 mb-1.5">Password</label>
-            <div className="relative">
-              <input type={showPass ? "text" : "password"} value={pass} onChange={e => setPass(e.target.value)} required
-                className="w-full bg-gray-800 border border-gray-700 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-red-500 transition-colors pr-12"
-                placeholder="••••••••••••••" />
-              <button type="button" onClick={() => setShowPass(v => !v)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-300 transition-colors text-xs px-1">
-                {showPass ? "Hide" : "Show"}
-              </button>
-            </div>
-          </div>
-          <button type="submit"
-            className="w-full bg-gradient-to-r from-red-500 to-orange-600 hover:from-red-400 hover:to-orange-500 text-white font-bold py-3 rounded-xl transition-all shadow-lg shadow-red-500/20 hover:scale-[1.02]">
-            Sign In as Admin
-          </button>
-          <div className="text-center text-xs text-gray-600 border-t border-gray-800 pt-3">
-            This panel is for administrators only. Unauthorized access is prohibited.
-          </div>
-        </form>
+    const payload: CatalogOverride = {
+      price_inr: Number.isFinite(priceInr) && priceInr > 0 ? priceInr : editingProd.price_inr,
+      price_usd:
+        Number.isFinite(priceInr) && priceInr > 0
+          ? Number((priceInr / 83).toFixed(2))
+          : editingProd.price_usd,
+      stock_qty: Number.isFinite(stockQty) && stockQty >= 0 ? Math.round(stockQty) : editingProd.stock_qty,
+      rating:
+        Number.isFinite(ratingVal) && ratingVal >= 1 && ratingVal <= 5
+          ? Number(ratingVal.toFixed(1))
+          : editingProd.rating,
+      availability: overrideForm.availability,
+    };
+
+    try {
+      const { data } = await api.put(`/api/admin/overrides/${editingProd.id}`, payload, {
+        headers: authHeaders(token),
+      });
+      const updated = { ...overrides, [editingProd.id]: data.overrides };
+      setOverrides(updated);
+      try {
+        localStorage.setItem("cotsify_admin_overrides", JSON.stringify(updated));
+      } catch {}
+      setEditingProd(null);
+      success(`Saved override for ${editingProd.name}`);
+      loadAllAdminData(token);
+    } catch {
+      error("Failed to save component override.");
+    }
+  };
+
+  const resetProductOverride = async (productId: string) => {
+    if (!token) return;
+    try {
+      await api.delete(`/api/admin/overrides/${productId}`, { headers: authHeaders(token) });
+      const next = { ...overrides };
+      delete next[productId];
+      setOverrides(next);
+      try {
+        localStorage.setItem("cotsify_admin_overrides", JSON.stringify(next));
+      } catch {}
+      success("Reset component to catalog defaults");
+      loadAllAdminData(token);
+    } catch {
+      error("Could not reset override");
+    }
+  };
+
+  // ── Shop CRUD handlers ──
+  const startNewShop = () => {
+    setEditingShopId(null);
+    setShopForm(EMPTY_SHOP_FORM);
+    setShowShopForm(true);
+  };
+
+  const startEditShop = (s: AdminShop) => {
+    setEditingShopId(s.id);
+    setShopForm({
+      name: s.name,
+      address: s.address,
+      city: s.city || "",
+      phone: s.phone || "",
+      maps_url: s.maps_url || "",
+      rating: String(s.rating ?? 4.5),
+      category: s.category || "Electronics",
+      active: s.active,
+    });
+    setShowShopForm(true);
+  };
+
+  const saveShop = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!token || !shopForm.name.trim() || !shopForm.address.trim()) {
+      error("Store name and street address are required.");
+      return;
+    }
+    const payload = {
+      name: shopForm.name.trim(),
+      address: shopForm.address.trim(),
+      city: shopForm.city.trim(),
+      phone: shopForm.phone.trim(),
+      maps_url:
+        shopForm.maps_url.trim() ||
+        `https://www.openstreetmap.org/search?query=${encodeURIComponent(
+          `${shopForm.name.trim()} ${shopForm.city.trim()}`
+        )}`,
+      rating: Math.min(5, Math.max(1, Number(shopForm.rating) || 4.3)),
+      category: shopForm.category || "Electronics",
+      active: shopForm.active,
+    };
+
+    try {
+      if (editingShopId) {
+        await api.put(`/api/admin/shops/${editingShopId}`, payload, { headers: authHeaders(token) });
+        success("Store listing updated");
+      } else {
+        await api.post("/api/admin/shops", payload, { headers: authHeaders(token) });
+        success("Store added to directory");
+      }
+      setShowShopForm(false);
+      setEditingShopId(null);
+      await loadAllAdminData(token);
+    } catch {
+      error("Failed to save store listing");
+    }
+  };
+
+  const removeShop = async (id: string) => {
+    if (!token) return;
+    try {
+      await api.delete(`/api/admin/shops/${id}`, { headers: authHeaders(token) });
+      success("Store removed");
+      await loadAllAdminData(token);
+    } catch {
+      error("Failed to remove store");
+    }
+  };
+
+  const categories = useMemo(() => {
+    const set = new Set(CATALOG_DATA.map((p) => p.category));
+    return ["All", ...Array.from(set)];
+  }, []);
+
+  const filteredCatalog = useMemo(() => {
+    const q = compSearch.trim().toLowerCase();
+    return CATALOG_DATA.filter((p) => {
+      if (compCategory !== "All" && p.category !== compCategory) return false;
+      if (!q) return true;
+      return (
+        p.name.toLowerCase().includes(q) ||
+        p.part_number.toLowerCase().includes(q) ||
+        p.subcategory.toLowerCase().includes(q)
+      );
+    });
+  }, [compSearch, compCategory]);
+
+  const categoryBreakdown = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const p of CATALOG_DATA) {
+      counts[p.category] = (counts[p.category] || 0) + 1;
+    }
+    return Object.entries(counts).sort((a, b) => b[1] - a[1]);
+  }, []);
+
+  // ── Render Login Gate ──
+  if (authChecking) {
+    return (
+      <div className="min-h-screen bg-gray-950 text-white">
+        <Navbar />
+        <div className="flex items-center justify-center py-28">
+          <RefreshCw className="w-7 h-7 text-cyan-400 animate-spin" />
+        </div>
       </div>
-    </div>
-  );
+    );
+  }
 
-  const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
-    { id: "overview", label: "Overview", icon: <BarChart3 className="w-4 h-4" /> },
-    { id: "components", label: "Components", icon: <Cpu className="w-4 h-4" /> },
-    { id: "shops", label: "Shops", icon: <Store className="w-4 h-4" /> },
-    { id: "users", label: "Users", icon: <Users className="w-4 h-4" /> },
-    { id: "analytics", label: "Analytics", icon: <Activity className="w-4 h-4" /> },
-  ];
-
-  return (
-    <div className="min-h-screen bg-gray-950">
-      {/* Admin Navbar */}
-      <nav className="sticky top-0 z-50 bg-gray-950/95 backdrop-blur border-b border-red-900/50">
-        <div className="max-w-7xl mx-auto px-4 h-14 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 bg-gradient-to-br from-red-500 to-orange-600 rounded-lg flex items-center justify-center">
-              <Shield className="w-4 h-4 text-white" />
+  if (!token) {
+    return (
+      <div className="min-h-screen bg-gray-950 text-white">
+        <Navbar />
+        <div className="max-w-md mx-auto px-4 py-16">
+          <div className="bg-gray-900/80 border border-gray-800 rounded-2xl p-8 shadow-2xl">
+            <div className="w-12 h-12 rounded-2xl bg-cyan-950/70 border border-cyan-800/60 flex items-center justify-center mx-auto mb-5">
+              <ShieldCheck className="w-6 h-6 text-cyan-400" />
             </div>
-            <span className="text-white font-bold">COTsify Admin</span>
-            <span className="text-xs bg-red-950 text-red-400 border border-red-800 px-2 py-0.5 rounded-full">Administrator</span>
-          </div>
-          <button onClick={handleLogout} className="flex items-center gap-1.5 text-sm text-gray-400 hover:text-red-400 transition-colors">
-            <LogOut className="w-4 h-4" /> Logout
-          </button>
-        </div>
-      </nav>
+            <h1 className="text-xl font-bold text-center text-white mb-1">
+              COTsify Admin Console
+            </h1>
+            <p className="text-gray-400 text-sm text-center mb-6">
+              Sign in with your administrator email and password configured on the server.
+            </p>
 
-      <div className="max-w-7xl mx-auto px-4 py-6">
-        {/* Tab bar */}
-        <div className="flex gap-1 bg-gray-900 border border-gray-800 rounded-xl p-1 mb-6 overflow-x-auto">
-          {TABS.map(t => (
-            <button key={t.id} onClick={() => setTab(t.id)}
-              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${tab === t.id ? "bg-red-950 text-red-400 border border-red-800" : "text-gray-500 hover:text-gray-300"}`}>
-              {t.icon}{t.label}
-            </button>
-          ))}
-        </div>
-
-        {tab === "overview" && <OverviewTab />}
-        {tab === "components" && <ComponentsTab />}
-        {tab === "shops" && <ShopsTab />}
-        {tab === "users" && <UsersTab />}
-        {tab === "analytics" && <AnalyticsTab />}
-      </div>
-    </div>
-  );
-}
-
-function OverviewTab() {
-  const overrides = getOverrides();
-  const shops = getShops();
-  const projects = (() => { try { return JSON.parse(localStorage.getItem("cotsify_projects") || "[]"); } catch { return []; } })();
-  const stats = [
-    { label: "Total Components", value: CATALOG_DATA.length, icon: <Cpu className="w-5 h-5" />, color: "from-cyan-500 to-blue-600", bg: "bg-cyan-950/50", border: "border-cyan-800/50", text: "text-cyan-400" },
-    { label: "Price Overrides", value: Object.keys(overrides).length, icon: <Edit3 className="w-5 h-5" />, color: "from-orange-500 to-red-600", bg: "bg-orange-950/50", border: "border-orange-800/50", text: "text-orange-400" },
-    { label: "Registered Shops", value: shops.length, icon: <Store className="w-5 h-5" />, color: "from-green-500 to-emerald-600", bg: "bg-green-950/50", border: "border-green-800/50", text: "text-green-400" },
-    { label: "Saved Projects", value: projects.length, icon: <Layers className="w-5 h-5" />, color: "from-purple-500 to-pink-600", bg: "bg-purple-950/50", border: "border-purple-800/50", text: "text-purple-400" },
-  ];
-  return (
-    <div>
-      <h2 className="text-xl font-bold text-white mb-6">Dashboard Overview</h2>
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-        {stats.map(s => (
-          <div key={s.label} className={`relative overflow-hidden ${s.bg} border ${s.border} rounded-2xl p-5`}>
-            <div className={`absolute -top-4 -right-4 w-20 h-20 bg-gradient-to-br ${s.color} rounded-full opacity-10`} />
-            <div className={`inline-flex p-2 rounded-xl bg-gradient-to-br ${s.color} mb-3 shadow-lg`}>
-              <div className="text-white">{s.icon}</div>
-            </div>
-            <div className={`text-3xl font-bold ${s.text} mb-1`}>{s.value}</div>
-            <div className="text-gray-400 text-xs">{s.label}</div>
-          </div>
-        ))}
-      </div>
-      <div className="grid sm:grid-cols-2 gap-5">
-        <div className="bg-gray-900 border border-gray-800 rounded-2xl p-5">
-          <h3 className="text-white font-semibold mb-4 flex items-center gap-2"><Package className="w-4 h-4 text-cyan-400" /> Category Breakdown</h3>
-          {["Electrical", "Mechanical", "Tools"].map(cat => {
-            const count = CATALOG_DATA.filter(p => p.category === cat).length;
-            const pct = Math.round((count / CATALOG_DATA.length) * 100);
-            return (
-              <div key={cat} className="mb-3">
-                <div className="flex justify-between text-xs mb-1">
-                  <span className="text-gray-400">{cat}</span>
-                  <span className="text-white font-medium">{count} items ({pct}%)</span>
-                </div>
-                <div className="h-2 bg-gray-800 rounded-full overflow-hidden">
-                  <div className="h-full bg-gradient-to-r from-cyan-500 to-blue-600 rounded-full" style={{ width: `${pct}%` }} />
-                </div>
+            {authError && (
+              <div className="flex items-start gap-2.5 bg-red-950/50 border border-red-800/60 text-red-300 text-xs rounded-xl p-3 mb-5">
+                <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
+                <span>{authError}</span>
               </div>
+            )}
+
+            <form onSubmit={handleLogin} className="flex flex-col gap-4">
+              <div>
+                <label className="block text-xs font-medium text-gray-400 mb-1.5">
+                  Administrator Email
+                </label>
+                <input
+                  type="email"
+                  required
+                  value={emailInput}
+                  onChange={(e) => setEmailInput(e.target.value)}
+                  placeholder="admin@example.com"
+                  className="w-full bg-gray-950 border border-gray-800 focus:border-cyan-500 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-gray-600 outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-gray-400 mb-1.5">
+                  Password
+                </label>
+                <input
+                  type="password"
+                  required
+                  value={passwordInput}
+                  onChange={(e) => setPasswordInput(e.target.value)}
+                  placeholder="Enter admin password"
+                  className="w-full bg-gray-950 border border-gray-800 focus:border-cyan-500 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-gray-600 outline-none"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={signingIn}
+                className="w-full py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-gray-950 font-semibold text-sm transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
+              >
+                <Lock className="w-4 h-4" />
+                <span>{signingIn ? "Verifying..." : "Sign In to Console"}</span>
+              </button>
+            </form>
+
+            <div className="mt-6 pt-5 border-t border-gray-800 text-center">
+              <Link
+                href="/"
+                className="text-xs text-gray-400 hover:text-cyan-400 transition-colors"
+              >
+                Return to Home Page
+              </Link>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-gray-950 text-white">
+      <Navbar />
+
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
+        {/* Top Bar */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+          <div>
+            <div className="flex items-center gap-2.5">
+              <ShieldCheck className="w-6 h-6 text-cyan-400" />
+              <h1 className="text-2xl font-bold text-white">Admin Console</h1>
+              <span className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-950/60 border border-emerald-800/60 text-emerald-400 font-medium">
+                SQLite Live
+              </span>
+            </div>
+            <p className="text-gray-400 text-xs mt-1">
+              Signed in as {adminEmail || "Administrator"}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2.5">
+            <button
+              onClick={() => loadAllAdminData(token)}
+              disabled={loadingData}
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-gray-900 hover:bg-gray-800 border border-gray-800 text-xs font-medium text-gray-300"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loadingData ? "animate-spin text-cyan-400" : ""}`} />
+              Refresh
+            </button>
+            <button
+              onClick={() => handleLogout(true)}
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-red-950/40 hover:bg-red-900/50 border border-red-800/50 text-xs font-medium text-red-300"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              Sign Out
+            </button>
+          </div>
+        </div>
+
+        {/* Navigation Tabs */}
+        <div className="flex items-center gap-2 overflow-x-auto pb-2 mb-6 border-b border-gray-800">
+          {(
+            [
+              { id: "overview", label: "Overview", icon: LayoutDashboard },
+              { id: "components", label: `Catalog (${CATALOG_DATA.length})`, icon: Cpu },
+              { id: "shops", label: `Stores (${shops.length})`, icon: Store },
+              { id: "users", label: `Users (${users.length})`, icon: Users },
+              { id: "analytics", label: "Analytics", icon: BarChart3 },
+            ] as { id: AdminTab; label: string; icon: React.ElementType }[]
+          ).map((t) => {
+            const Icon = t.icon;
+            return (
+              <button
+                key={t.id}
+                onClick={() => setActiveTab(t.id)}
+                className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium whitespace-nowrap transition-colors ${
+                  activeTab === t.id
+                    ? "bg-cyan-500/15 text-cyan-300 border border-cyan-500/50"
+                    : "text-gray-400 hover:text-white hover:bg-gray-900 border border-transparent"
+                }`}
+              >
+                <Icon className="w-4 h-4" />
+                <span>{t.label}</span>
+              </button>
             );
           })}
         </div>
-        <div className="bg-gray-900 border border-gray-800 rounded-2xl p-5">
-          <h3 className="text-white font-semibold mb-4 flex items-center gap-2"><TrendingUp className="w-4 h-4 text-cyan-400" /> Quick Actions</h3>
-          {[
-            { label: "Add New Shop", desc: "Register electronics store", href: "#shops" },
-            { label: "Edit Component Prices", desc: "Update catalog pricing", href: "#components" },
-            { label: "View All Users", desc: "See registered users", href: "#users" },
-            { label: "View Analytics", desc: "Usage statistics", href: "#analytics" },
-          ].map(a => (
-            <div key={a.label} className="flex items-center justify-between p-3 bg-gray-800/50 hover:bg-gray-800 rounded-xl mb-2 cursor-pointer group transition-colors">
-              <div>
-                <p className="text-white text-sm font-medium group-hover:text-cyan-300 transition-colors">{a.label}</p>
-                <p className="text-gray-500 text-xs">{a.desc}</p>
-              </div>
-              <Zap className="w-4 h-4 text-gray-600 group-hover:text-cyan-400 transition-colors" />
+
+        {/* OVERVIEW TAB */}
+        {activeTab === "overview" && (
+          <div className="space-y-6">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              <StatCard
+                label="Registered Users"
+                value={stats.users_count}
+                sublabel="Excluding admin accounts"
+                icon={<Users className="w-5 h-5" />}
+                gradient="from-cyan-500 to-blue-600"
+              />
+              <StatCard
+                label="Saved BOM Projects"
+                value={stats.projects_count}
+                sublabel={`${stats.project_statuses.completed} completed builds`}
+                icon={<LayoutDashboard className="w-5 h-5" />}
+                gradient="from-emerald-500 to-teal-600"
+                valueColor="text-emerald-400"
+              />
+              <StatCard
+                label="Local Stores"
+                value={stats.shops_count}
+                sublabel="Registered suppliers"
+                icon={<Store className="w-5 h-5" />}
+                gradient="from-amber-500 to-orange-600"
+                valueColor="text-amber-400"
+              />
+              <StatCard
+                label="Catalog Overrides"
+                value={stats.overrides_count}
+                sublabel={`Of ${CATALOG_DATA.length} total parts`}
+                icon={<Cpu className="w-5 h-5" />}
+                gradient="from-purple-500 to-indigo-600"
+                valueColor="text-purple-400"
+              />
             </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
 
-function ComponentsTab() {
-  const [search, setSearch] = useState("");
-  const [catFilter, setCatFilter] = useState("All");
-  const [overrides, setOverrides] = useState(getOverrides());
-  const [saved, setSaved] = useState<string | null>(null);
-  const [editingProduct, setEditingProduct] = useState<CatalogProduct | null>(null);
-  const [editData, setEditData] = useState<{
-    price_inr: number; price_usd: number; rating: number;
-    reviews: number; stock_qty: number; availability: string; name: string;
-  }>({ price_inr: 0, price_usd: 0, rating: 0, reviews: 0, stock_qty: 0, availability: "in_stock", name: "" });
-
-  const allProducts = CATALOG_DATA.map(p => ({ ...p, ...overrides[p.id] }));
-  const filtered = allProducts.filter(p => {
-    const matchSearch = search === "" || p.name.toLowerCase().includes(search.toLowerCase()) || p.subcategory.toLowerCase().includes(search.toLowerCase()) || p.id.toLowerCase().includes(search.toLowerCase());
-    const matchCat = catFilter === "All" || p.category === catFilter;
-    return matchSearch && matchCat;
-  });
-
-  const openEditor = (p: CatalogProduct) => {
-    setEditingProduct(p);
-    setEditData({ price_inr: p.price_inr || 0, price_usd: p.price_usd || 0, rating: p.rating || 4.0, reviews: p.reviews || 0, stock_qty: p.stock_qty || 0, availability: p.availability || "in_stock", name: p.name });
-  };
-
-  const handleSave = () => {
-    if (!editingProduct) return;
-    saveOverride(editingProduct.id, { name: editData.name, price_inr: editData.price_inr, price_usd: editData.price_usd, rating: editData.rating, reviews: editData.reviews, stock_qty: editData.stock_qty, availability: editData.availability });
-    setOverrides(getOverrides());
-    setSaved(editingProduct.id);
-    setTimeout(() => setSaved(null), 2500);
-    setEditingProduct(null);
-  };
-
-  const handleReset = (id: string) => {
-    const o = getOverrides(); delete o[id];
-    localStorage.setItem(OVERRIDES_KEY, JSON.stringify(o));
-    setOverrides(getOverrides());
-  };
-
-  const handleResetAll = () => {
-    if (!confirm("Reset ALL component overrides to original values?")) return;
-    localStorage.removeItem(OVERRIDES_KEY);
-    setOverrides({});
-  };
-
-  const overrideCount = Object.keys(overrides).length;
-
-  return (
-    <div className="flex gap-5">
-      {/* ── Main table ──────────────────────────────────────────────────── */}
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center justify-between mb-5 flex-wrap gap-3">
-          <div className="flex items-center gap-3 flex-wrap">
-            <h2 className="text-xl font-bold text-white">Components</h2>
-            <span className="text-xs bg-cyan-950 text-cyan-400 border border-cyan-800 px-2 py-0.5 rounded-full">{CATALOG_DATA.length} total</span>
-            {overrideCount > 0 && <span className="text-xs bg-orange-950 text-orange-400 border border-orange-800 px-2 py-0.5 rounded-full">{overrideCount} edited</span>}
-          </div>
-          <div className="flex items-center gap-2 flex-wrap">
-            <div className="flex gap-1">
-              {["All","Electrical","Mechanical","Tools"].map(cat => (
-                <button key={cat} onClick={() => setCatFilter(cat)}
-                  className={`text-xs px-3 py-1.5 rounded-lg border transition-all ${catFilter === cat ? "bg-red-950 text-red-400 border-red-800" : "bg-gray-900 text-gray-500 border-gray-800 hover:text-gray-300"}`}>
-                  {cat}
-                </button>
-              ))}
-            </div>
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-500" />
-              <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search..."
-                className="bg-gray-900 border border-gray-800 rounded-xl pl-9 pr-4 py-2 text-white text-xs placeholder-gray-500 focus:outline-none focus:border-cyan-600 w-48" />
-            </div>
-            {overrideCount > 0 && (
-              <button onClick={handleResetAll}
-                className="flex items-center gap-1.5 text-xs bg-red-950/60 hover:bg-red-950 text-red-400 border border-red-800/50 px-3 py-2 rounded-xl transition-colors">
-                <RotateCcw className="w-3.5 h-3.5" /> Reset All
-              </button>
-            )}
-          </div>
-        </div>
-        <div className="bg-gray-900 border border-gray-800 rounded-2xl overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-gray-800 bg-gray-900/80">
-                  <th className="text-left px-4 py-3 text-gray-500 text-xs font-medium">Component</th>
-                  <th className="text-left px-4 py-3 text-gray-500 text-xs font-medium">Subcategory</th>
-                  <th className="text-right px-4 py-3 text-gray-500 text-xs font-medium">Price (₹)</th>
-                  <th className="text-center px-4 py-3 text-gray-500 text-xs font-medium">Rating</th>
-                  <th className="text-center px-4 py-3 text-gray-500 text-xs font-medium">Stock</th>
-                  <th className="text-center px-4 py-3 text-gray-500 text-xs font-medium">Status</th>
-                  <th className="text-center px-4 py-3 text-gray-500 text-xs font-medium">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map(p => {
-                  const isEdited = !!overrides[p.id];
-                  return (
-                    <tr key={p.id} className={`border-b border-gray-800/50 last:border-0 transition-colors ${isEdited ? "bg-orange-950/10" : "hover:bg-gray-800/20"}`}>
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-2">
-                          <div>
-                            <p className="text-white font-medium text-sm leading-tight">{p.name}</p>
-                            <p className="text-gray-600 font-mono text-xs">{p.id}</p>
-                          </div>
-                          {isEdited && <span className="text-xs text-orange-400 bg-orange-950/60 border border-orange-800/50 px-1.5 py-0.5 rounded-full flex-shrink-0">edited</span>}
-                          {saved === p.id && <CheckCircle2 className="w-4 h-4 text-green-400 flex-shrink-0" />}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              <div className="bg-gray-900/70 border border-gray-800 rounded-2xl p-5">
+                <h2 className="text-base font-semibold text-white mb-4">Project Status Breakdown</h2>
+                <div className="space-y-3">
+                  {[
+                    { label: "Planning", count: stats.project_statuses.planning, bar: "bg-blue-500" },
+                    { label: "In Progress", count: stats.project_statuses.in_progress, bar: "bg-amber-500" },
+                    { label: "Completed", count: stats.project_statuses.completed, bar: "bg-emerald-500" },
+                  ].map((row) => {
+                    const pct =
+                      stats.projects_count > 0
+                        ? Math.round((row.count / stats.projects_count) * 100)
+                        : 0;
+                    return (
+                      <div key={row.label}>
+                        <div className="flex justify-between text-xs mb-1">
+                          <span className="text-gray-300">{row.label}</span>
+                          <span className="text-gray-400">
+                            {row.count} ({pct}%)
+                          </span>
                         </div>
-                      </td>
-                      <td className="px-4 py-3 text-gray-400 text-xs">{p.subcategory}</td>
-                      <td className="px-4 py-3 text-right">
-                        <span className="text-cyan-400 font-bold text-sm">{p.price_inr ? `₹${p.price_inr.toLocaleString()}` : "POA"}</span>
-                      </td>
-                      <td className="px-4 py-3 text-center">
-                        <div className="flex items-center justify-center gap-1">
-                          <Star className="w-3 h-3 text-yellow-400 fill-yellow-400" />
-                          <span className="text-yellow-400 text-xs font-medium">{p.rating?.toFixed(1) || "—"}</span>
+                        <div className="h-2 rounded-full bg-gray-950 overflow-hidden">
+                          <div className={`h-full ${row.bar}`} style={{ width: `${pct}%` }} />
                         </div>
-                      </td>
-                      <td className="px-4 py-3 text-center text-gray-300 text-xs">{p.stock_qty || "—"}</td>
-                      <td className="px-4 py-3 text-center">
-                        <span className={`text-xs px-2 py-0.5 rounded-full border ${p.availability === "in_stock" ? "bg-green-950 text-green-400 border-green-800" : p.availability === "limited" ? "bg-yellow-950 text-yellow-400 border-yellow-800" : "bg-red-950 text-red-400 border-red-800"}`}>
-                          {p.availability === "in_stock" ? "In Stock" : p.availability === "limited" ? "Limited" : "Out of Stock"}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-center">
-                        <div className="flex items-center justify-center gap-1">
-                          <button onClick={() => openEditor(p)} className="p-1.5 bg-gray-800 text-gray-400 border border-gray-700 rounded-lg hover:border-cyan-700 hover:text-cyan-400 transition-colors" title="Edit price & rating">
-                            <Edit3 className="w-3.5 h-3.5" />
-                          </button>
-                          {isEdited && (
-                            <button onClick={() => handleReset(p.id)} className="p-1.5 bg-gray-800 text-gray-400 border border-gray-700 rounded-lg hover:border-orange-700 hover:text-orange-400 transition-colors" title="Reset to original">
-                              <RotateCcw className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-          {filtered.length === 0 && <div className="text-center py-12 text-gray-500 text-sm">No components match your search</div>}
-        </div>
-      </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
 
-      {/* ── Slide-out editor panel ───────────────────────────────────────── */}
-      {editingProduct && (
-        <div className="w-80 flex-shrink-0">
-          <div className="bg-gray-900 border border-cyan-800/50 rounded-2xl overflow-hidden sticky top-20">
-            <div className="bg-gradient-to-r from-cyan-950/80 to-blue-950/80 border-b border-cyan-800/40 px-5 py-4 flex items-center justify-between">
-              <div>
-                <p className="text-white font-semibold text-sm">Edit Component</p>
-                <p className="text-cyan-400 text-xs mt-0.5 font-mono">{editingProduct.id}</p>
-              </div>
-              <button onClick={() => setEditingProduct(null)} className="text-gray-500 hover:text-white p-1.5 hover:bg-gray-800 rounded-lg transition-colors">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="p-5 flex flex-col gap-4 max-h-[80vh] overflow-y-auto">
-              {/* Name */}
-              <div>
-                <label className="block text-xs text-gray-400 mb-1.5 font-medium">Component Name</label>
-                <input value={editData.name} onChange={e => setEditData(d => ({ ...d, name: e.target.value }))}
-                  className="w-full bg-gray-800 border border-gray-700 rounded-xl px-3 py-2.5 text-white text-sm focus:outline-none focus:border-cyan-600 transition-colors" />
-              </div>
-              {/* Pricing */}
-              <div className="bg-gray-800/50 rounded-xl p-4 border border-gray-700/50">
-                <p className="text-white text-xs font-semibold mb-3 flex items-center gap-1.5">
-                  <IndianRupee className="w-3.5 h-3.5 text-cyan-400" /> Pricing
-                </p>
-                <div className="grid grid-cols-2 gap-3 mb-3">
-                  <div>
-                    <label className="block text-xs text-gray-500 mb-1">Price (₹ INR)</label>
-                    <div className="relative">
-                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-xs">₹</span>
-                      <input type="number" min="0" step="1" value={editData.price_inr}
-                        onChange={e => setEditData(d => ({ ...d, price_inr: Number(e.target.value) }))}
-                        className="w-full bg-gray-800 border border-gray-700 rounded-lg pl-7 pr-3 py-2 text-cyan-400 font-bold text-sm focus:outline-none focus:border-cyan-600 transition-colors" />
-                    </div>
-                  </div>
-                  <div>
-                    <label className="block text-xs text-gray-500 mb-1">Price ($ USD)</label>
-                    <div className="relative">
-                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-xs">$</span>
-                      <input type="number" min="0" step="0.01" value={editData.price_usd}
-                        onChange={e => setEditData(d => ({ ...d, price_usd: Number(e.target.value) }))}
-                        className="w-full bg-gray-800 border border-gray-700 rounded-lg pl-7 pr-3 py-2 text-green-400 font-bold text-sm focus:outline-none focus:border-green-600 transition-colors" />
-                    </div>
-                  </div>
-                </div>
-                <p className="text-xs text-gray-600 mb-1.5">Quick set (₹):</p>
-                <div className="flex flex-wrap gap-1.5">
-                  {[49,99,149,199,299,399,499,649,899].map(price => (
-                    <button key={price} onClick={() => setEditData(d => ({ ...d, price_inr: price, price_usd: Math.round(price / 83 * 100) / 100 }))}
-                      className={`text-xs px-2 py-1 rounded-lg border transition-all ${editData.price_inr === price ? "bg-cyan-950 text-cyan-400 border-cyan-700" : "bg-gray-800 text-gray-500 border-gray-700 hover:border-cyan-700 hover:text-cyan-400"}`}>
-                      ₹{price}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              {/* Rating */}
-              <div className="bg-gray-800/50 rounded-xl p-4 border border-gray-700/50">
-                <p className="text-white text-xs font-semibold mb-3 flex items-center gap-1.5">
-                  <Star className="w-3.5 h-3.5 text-yellow-400" /> Rating & Reviews
-                </p>
-                <div className="grid grid-cols-2 gap-3 mb-3">
-                  <div>
-                    <label className="block text-xs text-gray-500 mb-1">Rating (1.0–5.0)</label>
-                    <input type="number" min="1" max="5" step="0.1" value={editData.rating}
-                      onChange={e => setEditData(d => ({ ...d, rating: Math.min(5, Math.max(1, Number(e.target.value))) }))}
-                      className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-yellow-400 font-bold text-sm focus:outline-none focus:border-yellow-600 transition-colors" />
-                  </div>
-                  <div>
-                    <label className="block text-xs text-gray-500 mb-1">Review Count</label>
-                    <input type="number" min="0" step="100" value={editData.reviews}
-                      onChange={e => setEditData(d => ({ ...d, reviews: Number(e.target.value) }))}
-                      className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-gray-300 text-sm focus:outline-none focus:border-gray-600 transition-colors" />
-                  </div>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  {[1,2,3,4,5].map(i => (
-                    <button key={i} onClick={() => setEditData(d => ({ ...d, rating: i }))} className="transition-transform hover:scale-110">
-                      <Star className={`w-6 h-6 ${i <= Math.round(editData.rating) ? "text-yellow-400 fill-yellow-400" : "text-gray-600"}`} />
-                    </button>
-                  ))}
-                  <span className="text-yellow-400 text-sm font-bold ml-1">{editData.rating.toFixed(1)}</span>
-                </div>
-              </div>
-              {/* Stock */}
-              <div className="bg-gray-800/50 rounded-xl p-4 border border-gray-700/50">
-                <p className="text-white text-xs font-semibold mb-3 flex items-center gap-1.5">
-                  <Package className="w-3.5 h-3.5 text-green-400" /> Stock & Availability
-                </p>
+              <div className="bg-gray-900/70 border border-gray-800 rounded-2xl p-5">
+                <h2 className="text-base font-semibold text-white mb-4">Quick Actions</h2>
                 <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs text-gray-500 mb-1">Stock Qty</label>
-                    <input type="number" min="0" value={editData.stock_qty}
-                      onChange={e => setEditData(d => ({ ...d, stock_qty: Number(e.target.value) }))}
-                      className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-green-600 transition-colors" />
-                  </div>
-                  <div>
-                    <label className="block text-xs text-gray-500 mb-1">Availability</label>
-                    <select value={editData.availability} onChange={e => setEditData(d => ({ ...d, availability: e.target.value }))}
-                      className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-green-600 transition-colors">
-                      <option value="in_stock">In Stock</option>
-                      <option value="limited">Limited</option>
-                      <option value="out_of_stock">Out of Stock</option>
-                    </select>
-                  </div>
+                  <button
+                    onClick={() => setActiveTab("components")}
+                    className="p-3.5 rounded-xl bg-gray-950 border border-gray-800 hover:border-cyan-700 text-left transition-colors"
+                  >
+                    <Cpu className="w-4 h-4 text-cyan-400 mb-2" />
+                    <p className="text-sm font-semibold text-white">Edit Catalog Prices</p>
+                    <p className="text-xs text-gray-500 mt-0.5">Override stock & INR rate</p>
+                  </button>
+                  <button
+                    onClick={() => {
+                      setActiveTab("shops");
+                      startNewShop();
+                    }}
+                    className="p-3.5 rounded-xl bg-gray-950 border border-gray-800 hover:border-amber-700 text-left transition-colors"
+                  >
+                    <Plus className="w-4 h-4 text-amber-400 mb-2" />
+                    <p className="text-sm font-semibold text-white">Add Local Store</p>
+                    <p className="text-xs text-gray-500 mt-0.5">Show in Store Finder</p>
+                  </button>
                 </div>
-              </div>
-              {/* Original values */}
-              {(() => {
-                const orig = CATALOG_DATA.find(p => p.id === editingProduct.id);
-                if (!orig) return null;
-                return (
-                  <div className="bg-gray-800/30 rounded-xl p-3 border border-gray-800">
-                    <p className="text-gray-600 text-xs font-medium mb-2">Original values</p>
-                    <div className="grid grid-cols-3 gap-2 text-xs">
-                      <div><p className="text-gray-600">Price</p><p className="text-gray-400">₹{orig.price_inr?.toLocaleString() || "—"}</p></div>
-                      <div><p className="text-gray-600">Rating</p><p className="text-gray-400">{orig.rating?.toFixed(1) || "—"}</p></div>
-                      <div><p className="text-gray-600">Stock</p><p className="text-gray-400">{orig.stock_qty || "—"}</p></div>
-                    </div>
-                  </div>
-                );
-              })()}
-              {/* Actions */}
-              <div className="flex gap-2">
-                <button onClick={handleSave}
-                  className="flex-1 flex items-center justify-center gap-2 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-semibold py-3 rounded-xl text-sm transition-all shadow-lg shadow-cyan-500/20">
-                  <Save className="w-4 h-4" /> Save Changes
-                </button>
-                <button onClick={() => setEditingProduct(null)}
-                  className="px-4 bg-gray-800 hover:bg-gray-700 text-gray-400 border border-gray-700 rounded-xl transition-colors">
-                  <X className="w-4 h-4" />
-                </button>
               </div>
             </div>
           </div>
-        </div>
-      )}
-    </div>
-  );
-}
+        )}
 
-function ShopsTab() {
-  const [shops, setShopsState] = useState<Shop[]>(getShops());
-  const [editing, setEditing] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
-  const [form, setForm] = useState<Partial<Shop>>({});
-
-  const refresh = () => setShopsState(getShops());
-
-  const handleSave = () => {
-    const current = getShops();
-    if (editing) {
-      const updated = current.map(s => s.id === editing ? { ...s, ...form } : s);
-      saveShops(updated);
-    } else {
-      const newShop: Shop = {
-        id: crypto.randomUUID(), name: form.name || "", address: form.address || "",
-        city: form.city || "", phone: form.phone || "", maps_url: form.maps_url || "",
-        rating: Number(form.rating) || 4.0, category: form.category || "Electronics", active: true,
-      };
-      saveShops([...current, newShop]);
-    }
-    setEditing(null); setAdding(false); setForm({}); refresh();
-  };
-
-  const handleDelete = (id: string) => { saveShops(getShops().filter(s => s.id !== id)); refresh(); };
-
-  const openEdit = (s: Shop) => { setEditing(s.id); setAdding(true); setForm(s); };
-
-  return (
-    <div>
-      <div className="flex items-center justify-between mb-5">
-        <h2 className="text-xl font-bold text-white">Electronics Shops ({shops.length})</h2>
-        <button onClick={() => { setAdding(true); setEditing(null); setForm({}); }}
-          className="flex items-center gap-2 bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-400 hover:to-emerald-500 text-white font-semibold px-4 py-2 rounded-xl text-sm transition-all">
-          <Plus className="w-4 h-4" /> Add Shop
-        </button>
-      </div>
-
-      {adding && (
-        <div className="bg-gray-900 border border-cyan-800/50 rounded-2xl p-5 mb-5">
-          <h3 className="text-white font-semibold mb-4">{editing ? "Edit Shop" : "Add New Shop"}</h3>
-          <div className="grid sm:grid-cols-2 gap-3">
-            {[
-              { key: "name", label: "Shop Name", placeholder: "e.g. Electronics Hub" },
-              { key: "address", label: "Address", placeholder: "Street address" },
-              { key: "city", label: "City", placeholder: "e.g. Chennai" },
-              { key: "phone", label: "Phone", placeholder: "+91 98765 43210" },
-              { key: "maps_url", label: "Google Maps URL", placeholder: "https://maps.google.com/..." },
-              { key: "category", label: "Category", placeholder: "Electronics / Robotics / Tools" },
-            ].map(f => (
-              <div key={f.key}>
-                <label className="block text-xs text-gray-400 mb-1">{f.label}</label>
-                <input value={(form as any)[f.key] || ""} onChange={e => setForm(d => ({ ...d, [f.key]: e.target.value }))}
-                  placeholder={f.placeholder}
-                  className="w-full bg-gray-800 border border-gray-700 rounded-xl px-3 py-2 text-white text-sm focus:outline-none focus:border-cyan-600" />
+        {/* COMPONENTS TAB */}
+        {activeTab === "components" && (
+          <div className="space-y-4">
+            <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
+              <div className="relative flex-1">
+                <Search className="w-4 h-4 text-gray-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={compSearch}
+                  onChange={(e) => setCompSearch(e.target.value)}
+                  placeholder="Search catalog by name, part number, or subcategory..."
+                  className="w-full bg-gray-900 border border-gray-800 focus:border-cyan-500 rounded-xl pl-10 pr-4 py-2 text-sm text-white outline-none"
+                />
               </div>
-            ))}
-            <div>
-              <label className="block text-xs text-gray-400 mb-1">Rating (1-5)</label>
-              <input type="number" min="1" max="5" step="0.1" value={form.rating || ""} onChange={e => setForm(d => ({ ...d, rating: Number(e.target.value) }))}
-                className="w-full bg-gray-800 border border-gray-700 rounded-xl px-3 py-2 text-white text-sm focus:outline-none focus:border-cyan-600" />
+
+              <select
+                value={compCategory}
+                onChange={(e) => setCompCategory(e.target.value)}
+                className="bg-gray-900 border border-gray-800 rounded-xl px-3.5 py-2 text-sm text-white outline-none"
+              >
+                {categories.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="bg-gray-900/70 border border-gray-800 rounded-2xl overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead className="bg-gray-950/80 text-xs uppercase text-gray-400 border-b border-gray-800">
+                    <tr>
+                      <th className="px-4 py-3">Component</th>
+                      <th className="px-4 py-3">Category</th>
+                      <th className="px-4 py-3">Price (INR)</th>
+                      <th className="px-4 py-3">Stock</th>
+                      <th className="px-4 py-3">Status</th>
+                      <th className="px-4 py-3 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-800/70">
+                    {filteredCatalog.slice(0, 60).map((prod) => {
+                      const ov = overrides[prod.id];
+                      const effectivePrice = ov?.price_inr ?? prod.price_inr;
+                      const effectiveStock = ov?.stock_qty ?? prod.stock_qty;
+                      const effectiveAvail = ov?.availability ?? prod.availability;
+                      const hasOverride = Boolean(ov);
+
+                      return (
+                        <tr key={prod.id} className="hover:bg-gray-800/30">
+                          <td className="px-4 py-3">
+                            <div className="font-medium text-white flex items-center gap-2">
+                              {prod.name}
+                              {hasOverride && (
+                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-cyan-950 text-cyan-400 border border-cyan-800/50">
+                                  Modified
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-xs text-gray-500">
+                              {prod.id} | {prod.part_number}
+                            </div>
+                          </td>
+                          <td className="px-4 py-3 text-xs text-gray-300">
+                            {prod.category} / {prod.subcategory}
+                          </td>
+                          <td className="px-4 py-3 font-semibold text-amber-400">
+                            INR {effectivePrice}
+                          </td>
+                          <td className="px-4 py-3 text-gray-300">{effectiveStock}</td>
+                          <td className="px-4 py-3">
+                            <span
+                              className={`text-xs px-2 py-0.5 rounded-full border ${
+                                effectiveAvail === "in_stock"
+                                  ? "bg-emerald-950/60 text-emerald-400 border-emerald-800/50"
+                                  : "bg-red-950/60 text-red-400 border-red-800/50"
+                              }`}
+                            >
+                              {effectiveAvail.replace("_", " ")}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 text-right whitespace-nowrap">
+                            <button
+                              onClick={() => openEditProduct(prod)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-gray-800 hover:bg-gray-700 text-xs text-gray-200 mr-1.5"
+                            >
+                              <Edit3 className="w-3 h-3" /> Edit
+                            </button>
+                            {hasOverride && (
+                              <button
+                                onClick={() => resetProductOverride(prod.id)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-gray-950 hover:bg-red-950/50 border border-gray-800 text-xs text-gray-400 hover:text-red-300"
+                                title="Reset to default"
+                              >
+                                <RotateCcw className="w-3 h-3" />
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
-          <div className="flex gap-2 mt-4">
-            <button onClick={handleSave} className="flex items-center gap-2 bg-cyan-500 hover:bg-cyan-400 text-gray-950 font-semibold px-5 py-2 rounded-xl text-sm transition-all">
-              <Save className="w-4 h-4" /> {editing ? "Update" : "Add Shop"}
-            </button>
-            <button onClick={() => { setAdding(false); setEditing(null); setForm({}); }}
-              className="px-4 py-2 bg-gray-800 text-gray-300 border border-gray-700 rounded-xl text-sm hover:bg-gray-700 transition-colors">
-              Cancel
-            </button>
-          </div>
-        </div>
-      )}
+        )}
 
-      {shops.length === 0 ? (
-        <div className="text-center py-16 bg-gray-900/50 border border-dashed border-gray-800 rounded-2xl">
-          <Store className="w-10 h-10 text-gray-600 mx-auto mb-3" />
-          <p className="text-white font-medium mb-1">No shops registered</p>
-          <p className="text-gray-500 text-sm">Click "Add Shop" to register an electronics store</p>
-        </div>
-      ) : (
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {shops.map(shop => (
-            <div key={shop.id} className="bg-gray-900 border border-gray-800 hover:border-gray-600 rounded-2xl p-5 transition-all">
-              <div className="flex items-start justify-between mb-3">
-                <div className="w-10 h-10 bg-gradient-to-br from-green-500 to-emerald-600 rounded-xl flex items-center justify-center flex-shrink-0">
-                  <Store className="w-5 h-5 text-white" />
-                </div>
-                <div className="flex gap-1">
-                  <button onClick={() => openEdit(shop)} className="p-1.5 bg-gray-800 text-gray-400 border border-gray-700 rounded-lg hover:border-cyan-700 hover:text-cyan-400 transition-colors"><Edit3 className="w-3.5 h-3.5" /></button>
-                  <button onClick={() => handleDelete(shop.id)} className="p-1.5 bg-gray-800 text-gray-400 border border-gray-700 rounded-lg hover:border-red-700 hover:text-red-400 transition-colors"><Trash2 className="w-3.5 h-3.5" /></button>
-                </div>
-              </div>
-              <h3 className="text-white font-bold text-sm mb-1">{shop.name}</h3>
-              <p className="text-gray-400 text-xs mb-1 flex items-center gap-1"><MapPin className="w-3 h-3" />{shop.address}</p>
-              <p className="text-gray-500 text-xs mb-2">{shop.city}</p>
-              <div className="flex items-center gap-3 text-xs">
-                {shop.phone && <span className="flex items-center gap-1 text-gray-400"><Phone className="w-3 h-3" />{shop.phone}</span>}
-                <span className="flex items-center gap-1 text-yellow-400"><Star className="w-3 h-3 fill-yellow-400" />{shop.rating}</span>
-              </div>
-              {shop.maps_url && (
-                <a href={shop.maps_url} target="_blank" rel="noopener noreferrer"
-                  className="mt-3 flex items-center justify-center gap-1.5 text-xs bg-gray-800 hover:bg-gray-700 border border-gray-700 text-gray-300 py-2 rounded-xl transition-colors">
-                  <Globe className="w-3.5 h-3.5" /> View on Maps
-                </a>
-              )}
+        {/* SHOPS TAB */}
+        {activeTab === "shops" && (
+          <div className="space-y-5">
+            <div className="flex items-center justify-between">
+              <p className="text-sm text-gray-400">
+                Registered local electronics stores are surfaced in Store Finder search results.
+              </p>
+              <button
+                onClick={startNewShop}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-gray-950 text-sm font-semibold"
+              >
+                <Plus className="w-4 h-4" /> Add Store
+              </button>
             </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
 
-function UsersTab() {
-  const users: any[] = [];
-  if (typeof window !== "undefined") {
-    const guest = localStorage.getItem("cotsify_guest_user");
-    const supa = localStorage.getItem("cotsify_supabase_user");
-    if (guest) { try { users.push({ ...JSON.parse(guest), type: "Guest" }); } catch {} }
-    if (supa) { try { users.push({ ...JSON.parse(supa), type: "Supabase" }); } catch {} }
-  }
-  const projects = (() => { try { return JSON.parse(localStorage.getItem("cotsify_projects") || "[]"); } catch { return []; } })();
-
-  return (
-    <div>
-      <h2 className="text-xl font-bold text-white mb-5">Users ({users.length})</h2>
-      {users.length === 0 ? (
-        <div className="text-center py-16 bg-gray-900/50 border border-dashed border-gray-800 rounded-2xl">
-          <Users className="w-10 h-10 text-gray-600 mx-auto mb-3" />
-          <p className="text-white font-medium mb-1">No users found</p>
-          <p className="text-gray-500 text-sm">Users appear here after signing in</p>
-        </div>
-      ) : (
-        <div className="flex flex-col gap-4">
-          {users.map((u, i) => (
-            <div key={i} className="bg-gray-900 border border-gray-800 rounded-2xl p-5">
-              <div className="flex items-center gap-4 mb-4">
-                <div className="w-12 h-12 rounded-full bg-gradient-to-br from-cyan-400 to-blue-600 flex items-center justify-center text-gray-950 font-bold text-lg">
-                  {(u.full_name || u.email || "U")[0].toUpperCase()}
+            {showShopForm && (
+              <form
+                onSubmit={saveShop}
+                className="bg-gray-900 border border-cyan-800/50 rounded-2xl p-5 grid sm:grid-cols-2 gap-4"
+              >
+                <div>
+                  <label className="block text-xs text-gray-400 mb-1">Store Name *</label>
+                  <input
+                    required
+                    value={shopForm.name}
+                    onChange={(e) => setShopForm({ ...shopForm, name: e.target.value })}
+                    placeholder="e.g. Robu Electronics Outlet"
+                    className="w-full bg-gray-950 border border-gray-800 rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-cyan-500"
+                  />
                 </div>
                 <div>
-                  <p className="text-white font-bold">{u.full_name || u.email?.split("@")[0] || "Unknown"}</p>
-                  <p className="text-gray-400 text-sm">{u.email || "No email"}</p>
-                  <span className={`text-xs px-2 py-0.5 rounded-full border ${u.type === "Supabase" ? "bg-blue-950 text-blue-400 border-blue-800" : "bg-gray-800 text-gray-400 border-gray-700"}`}>{u.type}</span>
+                  <label className="block text-xs text-gray-400 mb-1">City</label>
+                  <input
+                    value={shopForm.city}
+                    onChange={(e) => setShopForm({ ...shopForm, city: e.target.value })}
+                    placeholder="e.g. Chennai"
+                    className="w-full bg-gray-950 border border-gray-800 rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-cyan-500"
+                  />
                 </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs text-gray-400 mb-1">Street Address *</label>
+                  <input
+                    required
+                    value={shopForm.address}
+                    onChange={(e) => setShopForm({ ...shopForm, address: e.target.value })}
+                    placeholder="Full street address and PIN"
+                    className="w-full bg-gray-950 border border-gray-800 rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-cyan-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-gray-400 mb-1">Phone</label>
+                  <input
+                    value={shopForm.phone}
+                    onChange={(e) => setShopForm({ ...shopForm, phone: e.target.value })}
+                    placeholder="+91 ..."
+                    className="w-full bg-gray-950 border border-gray-800 rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-cyan-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-gray-400 mb-1">Rating (1-5)</label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    min="1"
+                    max="5"
+                    value={shopForm.rating}
+                    onChange={(e) => setShopForm({ ...shopForm, rating: e.target.value })}
+                    className="w-full bg-gray-950 border border-gray-800 rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-cyan-500"
+                  />
+                </div>
+                <div className="sm:col-span-2 flex items-center justify-between pt-2">
+                  <label className="inline-flex items-center gap-2 text-xs text-gray-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={shopForm.active}
+                      onChange={(e) => setShopForm({ ...shopForm, active: e.target.checked })}
+                      className="rounded"
+                    />
+                    Active in public Store Finder
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowShopForm(false)}
+                      className="px-3.5 py-2 rounded-xl bg-gray-800 text-gray-300 text-xs"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-gray-950 text-xs font-semibold"
+                    >
+                      <Save className="w-3.5 h-3.5" /> Save Store
+                    </button>
+                  </div>
+                </div>
+              </form>
+            )}
+
+            {shops.length === 0 ? (
+              <div className="bg-gray-900/60 border border-gray-800 rounded-2xl p-10 text-center text-gray-400 text-sm">
+                No custom stores registered yet. Click &quot;Add Store&quot; to publish a local vendor.
               </div>
-              <div className="grid grid-cols-3 gap-3">
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {shops.map((s) => (
+                  <div
+                    key={s.id}
+                    className="bg-gray-900/70 border border-gray-800 rounded-2xl p-5 flex flex-col justify-between gap-3"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <h3 className="font-semibold text-white">{s.name}</h3>
+                        <span
+                          className={`text-xs px-2 py-0.5 rounded-full border ${
+                            s.active
+                              ? "bg-emerald-950/60 text-emerald-400 border-emerald-800/50"
+                              : "bg-gray-800 text-gray-400 border-gray-700"
+                          }`}
+                        >
+                          {s.active ? "Active" : "Paused"}
+                        </span>
+                      </div>
+                      <p className="text-xs text-gray-400">{s.address}</p>
+                      <p className="text-xs text-gray-500 mt-1">
+                        {[s.city, s.phone, `Rating ${s.rating}`].filter(Boolean).join(" | ")}
+                      </p>
+                    </div>
+                    <div className="flex items-center justify-between pt-3 border-t border-gray-800">
+                      <a
+                        href={s.maps_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-xs text-cyan-400 hover:underline"
+                      >
+                        Map Link <ExternalLink className="w-3 h-3" />
+                      </a>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          onClick={() => startEditShop(s)}
+                          className="p-1.5 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-300"
+                          title="Edit"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          onClick={() => removeShop(s.id)}
+                          className="p-1.5 rounded-lg bg-gray-800 hover:bg-red-950 text-gray-400 hover:text-red-400"
+                          title="Delete"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* USERS TAB */}
+        {activeTab === "users" && (
+          <div className="bg-gray-900/70 border border-gray-800 rounded-2xl overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="bg-gray-950/80 text-xs uppercase text-gray-400 border-b border-gray-800">
+                  <tr>
+                    <th className="px-4 py-3">User</th>
+                    <th className="px-4 py-3">Role</th>
+                    <th className="px-4 py-3">Projects</th>
+                    <th className="px-4 py-3">Completed</th>
+                    <th className="px-4 py-3">Joined</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-800/70">
+                  {users.map((u) => (
+                    <tr key={u.id} className="hover:bg-gray-800/30">
+                      <td className="px-4 py-3">
+                        <div className="font-medium text-white">{u.full_name || "Maker"}</div>
+                        <div className="text-xs text-gray-500">{u.email}</div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <span
+                          className={`text-xs px-2 py-0.5 rounded-full border capitalize ${
+                            u.role === "admin"
+                              ? "bg-purple-950/60 text-purple-300 border-purple-800/50"
+                              : "bg-gray-800 text-gray-300 border-gray-700"
+                          }`}
+                        >
+                          {u.role}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-gray-300">{u.project_count}</td>
+                      <td className="px-4 py-3 text-emerald-400">{u.completed_count}</td>
+                      <td className="px-4 py-3 text-xs text-gray-500">
+                        {u.created_at ? new Date(u.created_at).toLocaleDateString("en-IN") : "-"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* ANALYTICS TAB */}
+        {activeTab === "analytics" && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <div className="bg-gray-900/70 border border-gray-800 rounded-2xl p-5">
+              <h2 className="text-base font-semibold text-white mb-4">Catalog Coverage by Domain</h2>
+              <div className="space-y-3">
+                {categoryBreakdown.map(([cat, count]) => {
+                  const pct = Math.round((count / CATALOG_DATA.length) * 100);
+                  return (
+                    <div key={cat}>
+                      <div className="flex justify-between text-xs mb-1">
+                        <span className="text-gray-200 font-medium">{cat}</span>
+                        <span className="text-gray-400">
+                          {count} items ({pct}%)
+                        </span>
+                      </div>
+                      <div className="h-2 rounded-full bg-gray-950 overflow-hidden">
+                        <div className="h-full bg-cyan-500" style={{ width: `${pct}%` }} />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="bg-gray-900/70 border border-gray-800 rounded-2xl p-5">
+              <h2 className="text-base font-semibold text-white mb-4">Platform Readiness Checklist</h2>
+              <div className="space-y-3 text-sm">
                 {[
-                  { label: "Projects", value: projects.length },
-                  { label: "Completed", value: projects.filter((p: any) => p.status === "completed").length },
-                  { label: "In Progress", value: projects.filter((p: any) => p.status === "in_progress").length },
-                ].map(s => (
-                  <div key={s.label} className="bg-gray-800/50 rounded-xl p-3 text-center">
-                    <div className="text-xl font-bold text-cyan-400">{s.value}</div>
-                    <div className="text-gray-500 text-xs">{s.label}</div>
+                  { label: "SQLite Local Auth & Projects DB", ok: true },
+                  { label: "OpenStreetMap Nominatim + Overpass Store Search", ok: true },
+                  { label: `${CATALOG_DATA.length} Verified Catalog Parts Loaded`, ok: true },
+                  { label: "Next.js -> FastAPI Reverse Proxy Active", ok: true },
+                ].map((item) => (
+                  <div
+                    key={item.label}
+                    className="flex items-center gap-2.5 p-3 rounded-xl bg-gray-950 border border-gray-800"
+                  >
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400 flex-shrink-0" />
+                    <span className="text-gray-300 text-xs">{item.label}</span>
                   </div>
                 ))}
               </div>
             </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function AnalyticsTab() {
-  const projects = (() => { try { return JSON.parse(localStorage.getItem("cotsify_projects") || "[]"); } catch { return []; } })();
-  const history = (() => { try { return JSON.parse(localStorage.getItem("cotsify_search_history") || "[]"); } catch { return []; } })();
-  const catCounts: Record<string, number> = {};
-  CATALOG_DATA.forEach(p => { catCounts[p.category] = (catCounts[p.category] || 0) + 1; });
-  const subCounts: Record<string, number> = {};
-  CATALOG_DATA.forEach(p => { subCounts[p.subcategory] = (subCounts[p.subcategory] || 0) + 1; });
-  const topSubs = Object.entries(subCounts).sort((a, b) => b[1] - a[1]).slice(0, 8);
-  const statusCounts = { planning: 0, in_progress: 0, completed: 0 };
-  projects.forEach((p: any) => { const s = p.status || "planning"; (statusCounts as any)[s]++; });
-
-  return (
-    <div>
-      <h2 className="text-xl font-bold text-white mb-6">Analytics</h2>
-      <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5 mb-6">
-        {[
-          { label: "Total Searches", value: history.length, color: "text-cyan-400", bg: "bg-cyan-950/40" },
-          { label: "Total Projects", value: projects.length, color: "text-purple-400", bg: "bg-purple-950/40" },
-          { label: "Catalog Items", value: CATALOG_DATA.length, color: "text-green-400", bg: "bg-green-950/40" },
-        ].map(s => (
-          <div key={s.label} className={`${s.bg} border border-gray-800 rounded-2xl p-5 text-center`}>
-            <div className={`text-4xl font-bold ${s.color} mb-1`}>{s.value}</div>
-            <div className="text-gray-400 text-sm">{s.label}</div>
           </div>
-        ))}
-      </div>
+        )}
+      </main>
 
-      <div className="grid sm:grid-cols-2 gap-5 mb-5">
-        {/* Category distribution */}
-        <div className="bg-gray-900 border border-gray-800 rounded-2xl p-5">
-          <h3 className="text-white font-semibold mb-4 flex items-center gap-2"><BarChart3 className="w-4 h-4 text-cyan-400" /> Catalog by Category</h3>
-          {Object.entries(catCounts).map(([cat, count]) => {
-            const pct = Math.round((count / CATALOG_DATA.length) * 100);
-            const colors: Record<string, string> = { Electrical: "from-cyan-500 to-blue-600", Mechanical: "from-green-500 to-emerald-600", Tools: "from-amber-500 to-orange-600" };
-            return (
-              <div key={cat} className="mb-3">
-                <div className="flex justify-between text-xs mb-1.5">
-                  <span className="text-gray-300 font-medium">{cat}</span>
-                  <span className="text-gray-500">{count} items · {pct}%</span>
-                </div>
-                <div className="h-3 bg-gray-800 rounded-full overflow-hidden">
-                  <div className={`h-full bg-gradient-to-r ${colors[cat] || "from-gray-600 to-gray-500"} rounded-full transition-all`} style={{ width: `${pct}%` }} />
-                </div>
+      {/* Edit Component Override Modal */}
+      {editingProd && (
+        <div
+          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setEditingProd(null)}
+        >
+          <div
+            className="bg-gray-900 border border-gray-800 rounded-2xl p-6 w-full max-w-md shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <h3 className="font-bold text-white">{editingProd.name}</h3>
+                <p className="text-xs text-gray-500">{editingProd.id}</p>
               </div>
-            );
-          })}
-        </div>
+              <button
+                onClick={() => setEditingProd(null)}
+                className="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-gray-800"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
 
-        {/* Project status */}
-        <div className="bg-gray-900 border border-gray-800 rounded-2xl p-5">
-          <h3 className="text-white font-semibold mb-4 flex items-center gap-2"><Activity className="w-4 h-4 text-cyan-400" /> Project Status</h3>
-          {[
-            { key: "planning", label: "Planning", color: "from-gray-600 to-gray-500", text: "text-gray-400" },
-            { key: "in_progress", label: "In Progress", color: "from-blue-500 to-indigo-600", text: "text-blue-400" },
-            { key: "completed", label: "Completed", color: "from-green-500 to-emerald-600", text: "text-green-400" },
-          ].map(s => {
-            const count = (statusCounts as any)[s.key] || 0;
-            const total = projects.length || 1;
-            return (
-              <div key={s.key} className="mb-3">
-                <div className="flex justify-between text-xs mb-1.5">
-                  <span className={`font-medium ${s.text}`}>{s.label}</span>
-                  <span className="text-gray-500">{count} projects</span>
-                </div>
-                <div className="h-3 bg-gray-800 rounded-full overflow-hidden">
-                  <div className={`h-full bg-gradient-to-r ${s.color} rounded-full`} style={{ width: `${(count / total) * 100}%` }} />
-                </div>
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs text-gray-400 mb-1">Price (INR)</label>
+                <input
+                  type="number"
+                  value={overrideForm.price_inr}
+                  onChange={(e) => setOverrideForm({ ...overrideForm, price_inr: e.target.value })}
+                  className="w-full bg-gray-950 border border-gray-800 rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-cyan-500"
+                />
               </div>
-            );
-          })}
-          {projects.length === 0 && <p className="text-gray-500 text-sm text-center py-4">No projects saved yet</p>}
-        </div>
-      </div>
-
-      {/* Top subcategories */}
-      <div className="bg-gray-900 border border-gray-800 rounded-2xl p-5 mb-5">
-        <h3 className="text-white font-semibold mb-4">Top Component Subcategories</h3>
-        <div className="grid sm:grid-cols-2 gap-3">
-          {topSubs.map(([sub, count], i) => (
-            <div key={sub} className="flex items-center gap-3 bg-gray-800/50 rounded-xl p-3">
-              <span className="text-gray-600 text-xs font-bold w-5">{i + 1}</span>
-              <div className="flex-1">
-                <div className="flex justify-between mb-1">
-                  <span className="text-white text-xs font-medium">{sub}</span>
-                  <span className="text-cyan-400 text-xs font-bold">{count}</span>
-                </div>
-                <div className="h-1.5 bg-gray-700 rounded-full overflow-hidden">
-                  <div className="h-full bg-gradient-to-r from-cyan-500 to-blue-600 rounded-full" style={{ width: `${(count / topSubs[0][1]) * 100}%` }} />
-                </div>
+              <div>
+                <label className="block text-xs text-gray-400 mb-1">Stock Quantity</label>
+                <input
+                  type="number"
+                  value={overrideForm.stock_qty}
+                  onChange={(e) => setOverrideForm({ ...overrideForm, stock_qty: e.target.value })}
+                  className="w-full bg-gray-950 border border-gray-800 rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-cyan-500"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-gray-400 mb-1">Rating</label>
+                <input
+                  type="number"
+                  step="0.1"
+                  min="1"
+                  max="5"
+                  value={overrideForm.rating}
+                  onChange={(e) => setOverrideForm({ ...overrideForm, rating: e.target.value })}
+                  className="w-full bg-gray-950 border border-gray-800 rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-cyan-500"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-gray-400 mb-1">Availability</label>
+                <select
+                  value={overrideForm.availability}
+                  onChange={(e) => setOverrideForm({ ...overrideForm, availability: e.target.value })}
+                  className="w-full bg-gray-950 border border-gray-800 rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-cyan-500"
+                >
+                  <option value="in_stock">In Stock</option>
+                  <option value="out_of_stock">Out of Stock</option>
+                  <option value="limited">Limited</option>
+                </select>
               </div>
             </div>
-          ))}
-        </div>
-      </div>
 
-      {/* Recent searches */}
-      {history.length > 0 && (
-        <div className="bg-gray-900 border border-gray-800 rounded-2xl p-5">
-          <h3 className="text-white font-semibold mb-4 flex items-center gap-2"><Search className="w-4 h-4 text-cyan-400" /> Recent Searches ({history.length})</h3>
-          <div className="flex flex-wrap gap-2">
-            {history.map((q: string, i: number) => (
-              <span key={i} className="text-xs bg-gray-800 border border-gray-700 text-gray-300 px-3 py-1.5 rounded-full">{q}</span>
-            ))}
+            <div className="flex justify-end gap-2 mt-6">
+              <button
+                onClick={() => setEditingProd(null)}
+                className="px-4 py-2 rounded-xl bg-gray-800 text-gray-300 text-xs font-medium"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={saveProductOverride}
+                className="px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-gray-950 text-xs font-semibold"
+              >
+                Save Override
+              </button>
+            </div>
           </div>
         </div>
       )}
