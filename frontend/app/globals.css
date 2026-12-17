@@ -109,6 +109,77 @@ html.light .text-cyan-300 {
   color: #0284c7 !important;
 }
 
+html.light .text-blue-400,
+html.light .text-blue-300 {
+  color: #1d4ed8 !important;
+}
+
+html.light .text-emerald-400,
+html.light .text-emerald-300,
+html.light .text-green-400,
+html.light .text-green-300 {
+  color: #047857 !important;
+}
+
+html.light .text-purple-400,
+html.light .text-purple-300 {
+  color: #7e22ce !important;
+}
+
+html.light .text-amber-400,
+html.light .text-amber-300,
+html.light .text-orange-400 {
+  color: #b45309 !important;
+}
+
+html.light .bg-gradient-to-b[class*="from-gray-9"],
+html.light .bg-gradient-to-br[class*="from-gray-9"],
+html.light .bg-gradient-to-b[class*="from-slate-9"],
+html.light .bg-gradient-to-br[class*="from-slate-9"] {
+  background-image: linear-gradient(to bottom, #ffffff, #f8fafc) !important;
+}
+
+html.light [class*="bg-cyan-950"] {
+  background-color: #ecfeff !important;
+}
+
+html.light [class*="bg-blue-950"] {
+  background-color: #eff6ff !important;
+}
+
+html.light [class*="bg-purple-950"],
+html.light [class*="bg-violet-950"] {
+  background-color: #faf5ff !important;
+}
+
+html.light [class*="bg-emerald-950"],
+html.light [class*="bg-green-950"],
+html.light [class*="bg-teal-950"] {
+  background-color: #ecfdf5 !important;
+}
+
+html.light [class*="bg-amber-950"],
+html.light [class*="bg-orange-950"] {
+  background-color: #fffbeb !important;
+}
+
+html.light [class*="bg-red-950"] {
+  background-color: #fef2f2 !important;
+}
+
+html.light [class*="border-cyan-8"],
+html.light [class*="border-cyan-7"] {
+  border-color: #a5f3fc !important;
+}
+
+html.light [class*="border-blue-8"],
+html.light [class*="border-purple-8"],
+html.light [class*="border-emerald-8"],
+html.light [class*="border-green-8"],
+html.light [class*="border-amber-8"] {
+  border-color: #cbd5e1 !important;
+}
+
 html.light select option {
   background-color: #ffffff;
   color: #0f172a;

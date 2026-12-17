@@ -1,7 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import Navbar from "@/components/Navbar";
 import StatCard from "@/components/StatCard";
 import { useToast } from "@/components/Toast";
 import { api } from "@/lib/api";
@@ -396,7 +395,6 @@ export default function AdminPage() {
   if (authChecking) {
     return (
       <div className="min-h-screen bg-gray-950 text-white">
-        <Navbar />
         <div className="flex items-center justify-center py-28">
           <RefreshCw className="w-7 h-7 text-cyan-400 animate-spin" />
         </div>
@@ -407,7 +405,6 @@ export default function AdminPage() {
   if (!token) {
     return (
       <div className="min-h-screen bg-gray-950 text-white">
-        <Navbar />
         <div className="max-w-md mx-auto px-4 py-16">
           <div className="bg-gray-900/80 border border-gray-800 rounded-2xl p-8 shadow-2xl">
             <div className="w-12 h-12 rounded-2xl bg-cyan-950/70 border border-cyan-800/60 flex items-center justify-center mx-auto mb-5">
@@ -482,9 +479,7 @@ export default function AdminPage() {
 
   return (
     <div className="min-h-screen bg-gray-950 text-white">
-      <Navbar />
-
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
         {/* Top Bar */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
           <div>
@@ -1004,7 +999,7 @@ export default function AdminPage() {
             </div>
           </div>
         )}
-      </main>
+      </div>
 
       {/* Edit Component Override Modal */}
       {editingProd && (
